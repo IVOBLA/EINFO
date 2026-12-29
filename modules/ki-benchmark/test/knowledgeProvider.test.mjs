@@ -55,7 +55,7 @@ test("Stabschat mit Wissensbasis: produktive Suche, Fingerabdruck, Embedding-Aus
   const chats=f.ollama.requests.filter(r=>r.path==="/api/chat"&&r.body.keep_alive!==0);
   assert.equal(chats.length,10);
   // The formatted context of the production router (file name and score).
-  assert.ok(chats.every(({body})=>/\[fiktiv_\w+\.txt\|/.test(body.messages.at(-1).content)));
+  assert.ok(chats.every(({body})=>/\[fiktiv_\w+\.txt\]/.test(body.messages.at(-1).content)));
   assert.ok(chats.every(({body})=>!JSON.stringify(body).includes("Keine Fundstelle")));
   assert.equal(f.ollama.resident.size,0,"Server nach dem Lauf leer, auch Embedding-Modell entladen");
   for(const {result:r} of f.rows()){
@@ -214,7 +214,7 @@ test("Referenzfakten: jeder Stabschat-Fall nennt die maßgebliche Quelldatei ode
 
 test("Fundstellen entsprechen dem gekürzten Kontext, den das Modell erhält",async t=>{
   const chunks=[{id:1,text:"A".repeat(30)},{id:2,text:"Dieser Abschnitt wird mitten im Text abgeschnitten."},{id:3,text:"Dieser Abschnitt fehlt vollständig im Kontext."}];
-  const full=chunks.map(c=>"[datei|0.90]\n"+c.text).join("\n\n");
+  const full=chunks.map(c=>"[datei]\n"+c.text).join("\n\n");
   assert.deepEqual(chunksInContext(chunks,full),chunks);
   const context=full.slice(0,85)+"\n... (gekürzt)",kept=chunksInContext(chunks,context);
   assert.deepEqual(kept.map(c=>c.id),[1,2]);

@@ -1495,7 +1495,7 @@ Bedienelemente:
 | Debug-Info | Technische Details der Testanfrage. | – |
 | RAW Request | Unveränderte Anfrage an die Ollama-API. | – |
 | RAW Response | Unveränderte Antwort der Ollama-API. | – |
-| Templates laden | Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, oder lässt sie das Modell selbst „keine Fundstelle“ schreiben, erscheint darüber ein Hinweis mit der aktuellen Regel. | – |
+| Templates laden | Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, oder lässt sie das Modell selbst „keine Fundstelle“ schreiben, erscheint darüber ein Hinweis mit der aktuellen Regel. Dasselbe gilt für eine angepasste Vorlage des Lage-Chats, der Regeln fehlen oder die noch Beispielnummern wie „Meldung 11, 10:20“ enthält: Das Modell kann sie als Fundstelle ausgeben. | – |
 | Template auswählen | Template zum Ansehen und Bearbeiten. | – |
 | Template-Inhalt | Inhalt des Prompt-Templates. | **Achtung:** Änderungen wirken auf alle künftigen KI-Anfragen dieser Aufgabe |
 | Neu laden | Lädt Modelle und Aufgabenkonfiguration neu. | – |

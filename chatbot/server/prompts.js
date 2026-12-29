@@ -53,10 +53,10 @@ export const ACTION_EVIDENCE_RULE = "Für sämtliche Handlungsvorschläge gilt: 
 // Rollen-Beschreibungen für kontextbezogene Analysen
 // Erweiterte Beschreibungen mit konkreten Aufgabenbereichen für präzise Vorschläge
 export const ROLE_DESCRIPTIONS = Object.freeze({
-  "LTSTB": `Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung.
-    KERNAUFGABEN: Lagebesprechungen einberufen, Einsatzschwerpunkte festlegen, Ressourcenverteilung zwischen Abschnitten entscheiden,
-    Eskalation an übergeordnete Stellen (BH, LWZ), Koordination mit externen Stellen (Gemeinde, Polizei, Rettung).
-    ENTSCHEIDUNGEN: Evakuierungsanordnungen, Alarmstufen-Änderungen, Anforderung Katastrophenhilfe Bundesheer`,
+  "LTSTB": `Leiter der Stabsarbeit (SKKM S. 39), zugleich Stellvertreter des Einsatzleiters.
+    KERNAUFGABEN: Stab führen und Sachgebiete koordinieren, Stabsarbeit organisieren, Stabsbesprechungen einberufen und leiten,
+    Prioritäten und Ziele mit dem Einsatzleiter abstimmen, Schnittstelle zum Einsatzleiter und zu Behörden, Einsatzorganisationen und Einrichtungen.
+    ENTSCHEIDUNGEN: Entscheidungen über den Einsatz trifft der Einsatzleiter. Der LtStb legt ihm Entscheidungsvorschläge des Stabes vor`,
 
   "S1": `Stabsstelle 1 - Personal (SKKM S. 41).
     KERNAUFGABEN: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden und bereitstellen, Ablösen planen und durchführen, Unterbringung planen, Dienstplan für den Stab führen. Einsatz der Reserve durch EL (SKKM S. 12–13); Bereitstellung der Unterkünfte durch S4 (S. 44).

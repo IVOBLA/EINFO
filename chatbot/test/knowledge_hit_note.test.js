@@ -21,7 +21,7 @@ const prompt = context => buildUserPromptChat("Frage?", context, "", "", { templ
 
 describe("Chat-Prompt mit und ohne Fundstellen", () => {
   it("enthält bei vorhandenen Fundstellen keinen Satz „keine Fundstelle“", async () => {
-    const text = await prompt("[rollen_S4_Versorgung.json|0.80]\nS4 organisiert die Verpflegung.");
+    const text = await prompt("[rollen_S4_Versorgung.json]\nS4 organisiert die Verpflegung.");
     expect(text).toContain("S4 organisiert die Verpflegung.");
     expect(text).not.toMatch(/keine\s+Fundstelle/i);
   });
@@ -43,7 +43,7 @@ describe("Hinweis an den Benutzer", () => {
   };
   it.each([false, true])("ESAS ergänzt ihn nur ohne Fundstellen (Streaming: %s)", async stream => {
     expect(await ask("", stream, false)).toBe(`Antwort.\n\nHinweis: ${NO_KNOWLEDGE_HIT}`);
-    expect(await ask("[datei.txt|0.80]\nText", stream, true)).toBe("Antwort.");
+    expect(await ask("[datei.txt]\nText", stream, true)).toBe("Antwort.");
     // Orts- und Lagefragen durchsuchen die Wissensbasis nicht.
     expect(await ask("### GEOGRAFISCHE ERGEBNISSE (1 gefunden) ###", stream, null)).toBe("Antwort.");
   });

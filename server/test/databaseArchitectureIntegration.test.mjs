@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,50);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,51);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -137,7 +137,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
             const [question,analysis,analysisUser]=["situation_question_system.txt","situation_analysis_system.txt","situation_analysis_user.txt"];
             const parts=sql48.split("$t$"),undo=(text,from,pairs)=>{for(let i=0;i<pairs;i++)text=text.replace(parts[from+i*4+2],parts[from+i*4]);return text;};
             // Parts 1 and 3: new question template (default and settings); then pairs old/new, again for both statements.
-            assert.equal(parts[1],seed[question]);assert.equal(parts[3],seed[question]);
+            assert.equal(parts[1],parts[3]);assert.notEqual(parts[1],seed[question]); // replaced by config-051
             const former48={...seed,[analysis]:undo(seed[analysis],5,2),[analysisUser]:undo(seed[analysisUser],21,1)};
             assert.ok(sql48.includes(hash(former48[analysis])));assert.ok(sql48.includes(hash(former48[analysisUser])));
             statements=[sql48];
@@ -167,6 +167,18 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
             // Current or edited texts: no write, no new revision.
             await install(seed49,{...seed49,[task]:"Eigene Aufgaben"});
             assert.deepEqual((await read())[1],{settings:{...seed49,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
+            statements=[sql47];
+          }
+          // Config 51: situation chat without example references. Only the delivered text of Config 48 changes.
+          {
+            const name="situation_question_system.txt",sql48=await fs.readFile(new URL("../db/migrations/config-048.sql",import.meta.url),"utf8");
+            const old51={...seed,[name]:sql48.split("$t$")[1]};
+            statements=[await fs.readFile(new URL("../db/migrations/config-051.sql",import.meta.url),"utf8")];
+            await install(old51,old51);
+            assert.deepEqual(await read(),[seed,{settings:seed,revision:4,changed_by:"system:migration-051"}]);
+            const own51={...old51,[name]:old51[name]+"\nEigene Regel"};
+            await install(old51,own51);
+            assert.deepEqual(await read(),[seed,{settings:own51,revision:3,changed_by:"42"}]);
             statements=[sql47];
           }
           // Repeating the statement or a fresh installation changes nothing.

@@ -1735,10 +1735,10 @@ function formatGeoContext(data) {
 
   for (const loc of data.locations.slice(0, 10)) {
     const name = loc.name ? `**${loc.name}**: ` : "";
-    const distance = loc.distanceFormatted ? ` (${loc.distanceFormatted})` : "";
+    const distance = loc.distanceFormatted ? `  Entfernung vom Bezugspunkt: ${loc.distanceFormatted}\n` : "";
     const type = loc.type ? ` [${loc.type}]` : "";
 
-    context += `- ${name}${loc.address}${distance}${type}\n`;
+    context += `- ${name}${loc.address}${type}\n${distance}`;
     context += `  Koordinaten: ${loc.lat}, ${loc.lon}\n`;
   }
 

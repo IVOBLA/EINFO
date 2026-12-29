@@ -454,7 +454,7 @@ const C = {
   "llm.testDebug": { title: "Debug-Info", text: "Technische Details der Testanfrage." },
   "llm.rawRequest": { title: "RAW Request", text: "Unveränderte Anfrage an die Ollama-API." },
   "llm.rawResponse": { title: "RAW Response", text: "Unveränderte Antwort der Ollama-API." },
-  "llm.templatesLoad": { title: "Templates laden", text: "Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, oder lässt sie das Modell selbst „keine Fundstelle“ schreiben, erscheint darüber ein Hinweis mit der aktuellen Regel." },
+  "llm.templatesLoad": { title: "Templates laden", text: "Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, oder lässt sie das Modell selbst „keine Fundstelle“ schreiben, erscheint darüber ein Hinweis mit der aktuellen Regel. Dasselbe gilt für eine angepasste Vorlage des Lage-Chats, der Regeln fehlen oder die noch Beispielnummern wie „Meldung 11, 10:20“ enthält: Das Modell kann sie als Fundstelle ausgeben." },
   "llm.templateSelect": { title: "Template auswählen", text: "Template zum Ansehen und Bearbeiten." },
   "llm.templateContent": { title: "Template-Inhalt", text: "Inhalt des Prompt-Templates.", warn: "Änderungen wirken auf alle künftigen KI-Anfragen dieser Aufgabe." },
   "llm.reload": { title: "Neu laden", text: "Lädt Modelle und Aufgabenkonfiguration neu." },

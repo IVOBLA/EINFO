@@ -267,7 +267,8 @@ brauchen das KI-Modell. Der Chat bittet dann, sie nach der Analyse noch einmal z
 
 Bei allen anderen Fragen nennt die KI die Fundstelle, z. B. „laut Meldung 11, 10:20“. Unter „Quellen“ steht, wie viele
 Einsatzstellen und Meldungen sie erhalten hat. Bei großen Lagen passen nicht alle ausführlich hinein. Wichtige Angaben vor
-einer Entscheidung immer im Einsatzboard oder Protokoll prüfen.
+einer Entscheidung immer im Einsatzboard oder Protokoll prüfen. Fragen zur Stabsarbeit, z. B. „Wer koordiniert eine
+Medienanfrage?“, beantwortet die KI aus der Wissensbasis, auch wenn kein Einsatz angelegt ist.
 
 | Modus | Verwendet |
 |---|---|

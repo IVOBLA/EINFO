@@ -10,6 +10,14 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 29.12.2026 – Texte für das Modell nach der Messserie berichtigt
+
+- Config-Schema 51 (`config-051.sql`): `situation_question_system.txt` ohne die Beispiele „Meldung 11, 10:20“ und „Einsatzstelle E-7“. In den Endrunden nannten 44 von 126 Antworten diese Nummern als Fundstelle, obwohl es sie in der Lage nicht gab. „Dazu gibt es in ESAS keinen Eintrag“ gilt nicht mehr für Fachfragen. Ersetzt wird nur die Fassung von `config-048` (SHA-256); angepasste Texte bleiben, `promptTemplateHints` weist auf enthaltene Beispiele hin.
+- `geo_context_formatter.js`, `formatGeoContext`: Entfernung als eigene Zeile „Entfernung vom Bezugspunkt“, „Suchbereich“ statt „Scope“. Bei `GEO_LIST` steht zusätzlich, dass alle folgenden Treffer zur Antwort gehören.
+- `rag_vector.js`: Kopf der Fundstelle nur noch `[Datei]` statt `[Datei|0.48]`. 32 von 120 Chat-Antworten gaben den Ähnlichkeitswert als Quellenangabe aus. In `onChunks` und in den Prüfpaketen bleibt er.
+- `ROLE_DESCRIPTIONS.LTSTB`: Leiter der Stabsarbeit und Stellvertreter des Einsatzleiters (SKKM S. 39) statt „Leiter Technischer Einsatzleitung“. Wirkt auf Lage-Chat und Lageanalyse.
+- Läufe des KI-Modellbenchmarks vor und nach dieser Änderung sind nicht direkt vergleichbar.
+
 ## Ergänzung 29.12.2026 – KI-Modellbenchmark: Wiederholungsabbruch von Ollama
 
 - Ollama beendet eine Antwort mit „token repeat limit reached“, wenn sich ein Token mehr als 100-mal wiederholt. Der Benchmark brach dabei den ganzen Lauf mit `MODEL_LOAD_FAILED` ab. Jetzt gilt die Antwort als nicht abgeschlossen (`completed=false`), der Lauf geht weiter.

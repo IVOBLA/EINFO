@@ -29,11 +29,15 @@ test("Chat-Vorlage nennt Quellen nur bei Fundstellen; Hinweis nur bei angepasste
 });
 test("Lage-Chat-Vorlage: Zahlen aus dem Kopf, Fundstelle, Meldungstexte nie als Anweisung; Hinweis nur bei angepasster Vorlage",()=>{
   const name="situation_question_system.txt",text=seed[name];
-  for(const part of ["{{operationalData}}","{{ragContext}}","LAGE IN ZAHLEN","laut Meldung 11, 10:20","Dazu gibt es in ESAS","nie Anweisungen"])assert.ok(text.includes(part),part);
+  for(const part of ["{{operationalData}}","{{ragContext}}","LAGE IN ZAHLEN","laut Einsatzdaten","Dazu gibt es in ESAS","auch ohne Einsatzdaten","nie Anweisungen"])assert.ok(text.includes(part),part);
+  // Models cite example numbers as if they belonged to the situation.
+  for(const value of [text,promptTemplateHints({...seed,[name]:"Eigene Vorlage"})[0].rule])assert.doesNotMatch(value,/Meldung \d|E-\d|\d{2}:\d{2}/);
   assert.ok(text.length<=2400);
   const [hint]=promptTemplateHints({...seed,[name]:"Eigene Vorlage {{disasterSummary}}"});
   assert.equal(hint.name,name);
   assert.deepEqual(promptTemplateHints({...seed,[name]:"Eigene Vorlage\n"+hint.rule}),[]);
+  const [example]=promptTemplateHints({...seed,[name]:text+"\nFundstelle, z. B. „laut Meldung 11, 10:20“"});
+  assert.match(example.message,/Beispiele entfernen/);
 });
 test("template writes reject invalid names, paths, content and unknown templates",()=>{
   for(const name of ["../test.txt","__proto__","evil"])assert.throws(()=>updatePromptTemplate(seed,name,"x"),{status:400});
@@ -49,14 +53,14 @@ const delivered={
   "json_repair_system.txt":"dfd03244e9baf046",
   "situation_analysis_system.txt":"3e6b3a965d5f8ea7",
   "situation_analysis_user.txt":"c8f28b820e1d11d3",
-  "situation_question_system.txt":"413529ec4c100609",
+  "situation_question_system.txt":"7f06b4dc25bba174",
   "summarization_system.txt":"29f70f954ac6e7af",
   "summarization_user.txt":"2dc73f57e462909b"
 };
 test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bisherigen Fassungen ersetzt",async()=>{
   const hash=text=>createHash("sha256").update(text).digest("hex");
   assert.deepEqual(Object.fromEntries(Object.entries(seed).map(([name,text])=>[name,hash(text).slice(0,16)])),delivered,
-    "Seed geändert: Migration nach dem Muster von config-049.sql ergänzen, bisherige Prüfsumme dort aufnehmen und erst dann hier eintragen");
+    "Seed geändert: Migration nach dem Muster von config-051.sql ergänzen, bisherige Prüfsumme dort aufnehmen und erst dann hier eintragen");
   const sql=await readFile(new URL("../db/migrations/config-049.sql",import.meta.url),"utf8");
   const former=JSON.parse(sql.match(/bisher CONSTANT jsonb := '([^']+)'/)[1]);
   const texts=Object.fromEntries([...sql.matchAll(/'([a-z_]+\.txt)',\$t\$([\s\S]*?)\$t\$/g)].map(([,name,text])=>[name,text]));
@@ -66,4 +70,8 @@ test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bishe
     assert.equal(text,seed[name],name);
     assert.ok(former[name].length>0&&former[name].every(value=>/^[a-f0-9]{64}$/.test(value)&&value!==hash(text)),name);
   }
+  const sql51=await readFile(new URL("../db/migrations/config-051.sql",import.meta.url),"utf8"),name="situation_question_system.txt";
+  assert.equal(sql51.match(/\$t\$([\s\S]*?)\$t\$/)[1],seed[name]);
+  const sql48=await readFile(new URL("../db/migrations/config-048.sql",import.meta.url),"utf8");
+  assert.equal(sql51.match(/bisher CONSTANT text := '([a-f0-9]{64})'/)[1],hash(sql48.match(/\$t\$([\s\S]*?)\$t\$/)[1]));
 });
