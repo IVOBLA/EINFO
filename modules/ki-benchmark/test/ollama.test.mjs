@@ -1,3 +1,4 @@
+import {evaluateCase} from "../evaluate.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createOllamaAdapter} from '../ollama.mjs';
@@ -173,6 +174,17 @@ test("no TTFT without an intermediate content event and no completion from parti
     await assert.rejects(streaming([body]),/Ollama|Denkmodus/);
   const cut=await streaming(['{"message":{"content":"{}"},"done":false}\n{"done":true,"done_reason":"length"}']);
   assert.equal(cut.doneReason,"length");
+});
+test("a repetition stopped by Ollama is an incomplete answer, every other stream error stays a failure",async()=>{
+  const part='{"message":{"content":"{\\"a\\": 1        "},"done":false}\n',stop='{"error":"prediction aborted, token repeat limit reached"}\n';
+  const r=await streaming([part,stop]);
+  assert.equal(r.raw,'{"a": 1        ');assert.equal(r.doneReason,"repeat-limit");
+  assert.equal(r.outputTokens,null);assert.equal(r.tokensPerSecond,null);
+  assert.equal(evaluateCase({task:"analysis"},r).completed,false);
+  assert.equal(evaluateCase({task:"analysis"},{...r,doneReason:"stop"}).completed,true);
+  for(const [lines,kind] of [[[stop],"Wiederholung"],[[part,'{"error":"llama runner process has terminated: PRIVATE"}\n'],"Modellprozess"],
+    [[part,'{"error":"expected call: prefix in tool call"}\n'],"Antwortformat"],[[part,'{"error":"PRIVATE"}\n'],"sonstiger"]])
+    await assert.rejects(streaming(lines),error=>error.failureCode==="MODEL_LOAD_FAILED"&&error.streamError===kind&&!/PRIVATE/.test(error.message));
 });
 
 test("GPU-Automatik lässt die Layerzahl aus und bleibt genau eine Profiländerung",()=>{

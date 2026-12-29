@@ -10,6 +10,11 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 29.12.2026 – KI-Modellbenchmark: Wiederholungsabbruch von Ollama
+
+- Ollama beendet eine Antwort mit „token repeat limit reached“, wenn sich ein Token mehr als 100-mal wiederholt. Der Benchmark brach dabei den ganzen Lauf mit `MODEL_LOAD_FAILED` ab. Jetzt gilt die Antwort als nicht abgeschlossen (`completed=false`), der Lauf geht weiter.
+- Andere Fehler im Datenstrom bleiben Lauffehler. Das Serverlog nennt ihre Art, nie den Text.
+
 ## Ergänzung 28.12.2026 – KI-Modellbenchmark: Messplan importieren
 
 - Import im Client (`benchmarkMeasurementPlan.js`, `BenchmarkPlanImport.jsx`). Er verwendet die vorhandenen Schnittstellen zum Planen, für das Embedding-Modell und für die Indexierung. Keine Migration, kein Modulupdate mit `--mit-benchmark`.

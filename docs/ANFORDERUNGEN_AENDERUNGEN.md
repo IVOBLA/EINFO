@@ -1213,3 +1213,8 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   2. Weichen Einstellungen ab oder fehlen Modelle, wird nichts geplant und nichts geändert. Modellwerte passt der Import nie an.
   3. Embedding-Modell und Wissensindex stellt der Import nach Rückfrage um. Das gilt auch für die Wissenssuche im Betrieb.
   4. Solange ein Lauf mit Wissensbasis geplant oder pausiert ist, wird kein neuer Index aufgebaut.
+
+## 29.12.2026 – KI-Modellbenchmark: Endlose Wiederholung beendet den Lauf nicht mehr
+
+- **Anlass:** Zwei Läufe brachen mit „Modell konnte nicht geladen werden“ ab, obwohl Modell und Grafikkarte fehlerfrei arbeiteten.
+- **Festlegung:** Bricht Ollama eine Antwort wegen endloser Wiederholung ab, ist das ein Ergebnis des Modells. Die Antwort zählt als nicht abgeschlossen, der Lauf geht weiter.
