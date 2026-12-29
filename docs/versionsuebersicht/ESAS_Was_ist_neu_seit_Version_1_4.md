@@ -565,5 +565,6 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Die „Geo-Suche“ (bisher „Wissenssuche“) ist als Kurztest und mit allen 50 Fällen ausführbar. Sie prüft Orts- und Einrichtungsfragen mit einem fiktiven Bestand.
 * Ausgefüllte Meldezettel lassen sich als ZIP-Datei im Adminpanel importieren. Der neue Lauf „Meldezettel-Scan“ zeigt je Bildmodell, wie viele Zeichen, Wörter und Felder richtig gelesen wurden.
 * Mehrere geplante Läufe lassen sich mit „Alle geplanten nacheinander starten“ automatisch hintereinander ausführen. Nach einem Fehler folgt wahlweise der nächste Lauf.
+* „Messplan importieren“ plant mehrere Läufe aus einer Datei. Vorher prüft ESAS, ob Einstellungen und Modelle zum Messplan passen. Bei Bedarf stellt ESAS das Embedding-Modell um und baut den Wissensindex neu auf. Gestartet wird erst in der Laufliste.
 * Prüfpaket und JSON-Export nennen den Test und alle KI-Einstellungen des Laufs, das Prüfpaket auch die gemessenen Zeiten. Der Dateiname enthält Test und Zeitpunkt.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

@@ -10,6 +10,13 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 28.12.2026 – KI-Modellbenchmark: Messplan importieren
+
+- Import im Client (`benchmarkMeasurementPlan.js`, `BenchmarkPlanImport.jsx`). Er verwendet die vorhandenen Schnittstellen zum Planen, für das Embedding-Modell und für die Indexierung. Keine Migration, kein Modulupdate mit `--mit-benchmark`.
+- Dateiformat `esas-ki-benchmark-messplan`, Version 1, beschrieben in `modules/ki-benchmark/NUC.md`. Unbekannte Felder werden abgelehnt.
+- Reißt die Verbindung beim Indexaufbau ab (Zeitlimit des Reverse Proxys), wartet der Client bis zu 30 Minuten auf den neuen Index.
+- Die Laufliste (`listRuns`) liefert neben den letzten 100 Läufen jetzt alle offenen. Sonst könnte der Import einen älteren geplanten Lauf mit Wissensbasis übersehen und dessen Index ersetzen.
+
 ## Ergänzung 24.12.2026 – Weniger Board-Abrufe, Korrekturen an Tests
 
 - Socket-Hinweis `operational:changed` (`server/utils/operationalChangeEvents.mjs`): Meldungen (anlegen, bearbeiten, abschließen) und Aufgaben tragen `board:false`. Das Einsatzboard (`App.jsx`, Filter `changesBoard`) lädt danach nicht mehr Board, Fahrzeuge und beide Gruppenlisten neu. Aufgabenboard, Meldungsübersicht und Lagekarte reagieren wie bisher, ebenso das Board auf alle übrigen und unbekannten Änderungen. Die regelmäßige Abfrage (8 bzw. 15 s) bleibt.

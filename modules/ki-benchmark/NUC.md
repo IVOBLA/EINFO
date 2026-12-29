@@ -115,6 +115,21 @@ geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe La
 Mehrere geplante Läufe startet „Alle geplanten nacheinander starten“ automatisch hintereinander, bei angekreuzten Läufen
 nur diese. Vorher alle Einstellungen speichern.
 
+**Messplan importieren:** Mehrere Läufe lassen sich als JSON-Datei importieren (Bereich „Messplan importieren“). Je Etappe plant
+ESAS die Läufe in der Reihenfolge der Datei, der Start erfolgt wie oben. Aufbau:
+
+```json
+{"format": "esas-ki-benchmark-messplan", "formatVersion": 1, "titel": "Beispiel",
+ "basis": {"chat": {"model": "gemma4:e4b", "temperature": 0.3, "numGpu": null}},
+ "etappen": [{"id": "1", "titel": "Suchmodell A", "suchmodell": "bge-m3",
+   "laeufe": [{"nr": "T5b", "test": "chat/knowledge-full", "schritte": 40, "modelle": []}]}]}
+```
+
+- `basis`: erwartete Werte je Aufgabe in der KI-Modell-Verwaltung (`null` = leer). Bei einer Abweichung wird nichts geplant.
+  Für `summarization` zählen Modell, Temperature, Max Tokens und Timeout der LLM-Zusammenfassung in der Lageanalyse.
+- `test`: Aufgabe und Umfang (`quick`, `full`, `knowledge-…`, `operational-…`). `modelle`: Vergleichsmodelle ohne die Basis.
+- `schritte`: Fälle × Modelle, dient zur Kontrolle. Optional je Etappe: `suchmodell` und `indexNeu` (Index immer neu aufbauen).
+
 **Ladefehler während des Laufs:** Meldet Ollama einen Lade- oder Ausführungsfehler oder ist es kurz nicht erreichbar, wartet
 ESAS bis zu 90 Sekunden auf den Server, entlädt das Modell und wiederholt den Fall genau einmal. Fehlversuch und Wartezeit
 zählen nicht zur Antwortzeit. Die Wiederholung steht im Serverlog (`[ki-benchmark] … wird einmal wiederholt`), die Ursache
