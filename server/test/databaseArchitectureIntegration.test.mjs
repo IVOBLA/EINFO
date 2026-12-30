@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,51);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,52);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -85,7 +85,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         // separately for the default and for stored settings.
         {
           const [sql46,sql47]=await Promise.all(["046","047"].map(v=>fs.readFile(new URL("../db/migrations/config-"+v+".sql",import.meta.url),"utf8")));
-          const current=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+          const latest=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+          // Config 52 replaces three texts of Config 51 again; "current" is the state in between.
+          const text51=await fs.readFile(new URL("../db/migrations/config-051.sql",import.meta.url),"utf8"),current={...latest};
+          for(const key of ["situation_analysis_system.txt","situation_analysis_user.txt","situation_question_system.txt"]){
+            current[key]=text51.split("'"+key+"',$t$")[1].split("$t$")[0];assert.notEqual(current[key],latest[key]);
+          }
           // Config 51 replaces five texts. The blocks up to Config 49 work with the texts delivered before it.
           const [text48,text49]=await Promise.all(["048","049"].map(v=>fs.readFile(new URL("../db/migrations/config-"+v+".sql",import.meta.url),"utf8")));
           const seed={...current,"situation_question_system.txt":text48.split("$t$")[1]};
@@ -194,6 +199,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
             await install(current,own51);
             assert.deepEqual(await read(),[current,{settings:own51,revision:3,changed_by:"42"}]);
             assert.notEqual(old51[question],current[question]);
+            statements=[sql47];
+          }
+          // Config 52: only the texts of Config 51 change, edited ones stay.
+          {
+            const analysis="situation_analysis_system.txt",own=current[analysis]+"\nEigene Regel";
+            statements=[await fs.readFile(new URL("../db/migrations/config-052.sql",import.meta.url),"utf8")];
+            await install(current,{...current,[analysis]:own});
+            assert.deepEqual(await read(),[latest,{settings:{...latest,[analysis]:own},revision:4,changed_by:"system:migration-052"}]);
+            await install(latest,latest);
+            assert.deepEqual(await read(),[latest,{settings:latest,revision:3,changed_by:"42"}]);
             statements=[sql47];
           }
           // Repeating the statement or a fresh installation changes nothing.

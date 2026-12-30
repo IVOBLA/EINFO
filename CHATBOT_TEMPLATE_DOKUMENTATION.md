@@ -95,7 +95,8 @@ const userPrompt = buildUserPromptChat(question, knowledgeContext, ...);
 1. **Tatsachen und Offenes trennen:** Offenes bleibt offen, Annahmen beginnen mit „Annahme:“
 2. **Erledigtes nicht wiederholen:** in `summary` nennen, höchstens das fehlende Ergebnis abfragen
 3. **Nur bei Bedarf vorschlagen:** höchstens 3 Vorschläge je Rolle, sonst leere Liste
-4. **Keine Beispiele mit Orten, Zahlen oder Zeiten:** Modelle übernehmen sie als Tatsachen
+4. **Menschen in Not und Rettungswege zuerst**, zuständige Stelle je Bereich (ÖBB, Wasserversorger, Netzbetreiber)
+5. **Keine Beispiele mit Orten, Zahlen oder Zeiten:** Modelle übernehmen sie als Tatsachen
 
 **Antwortformat:** JSON mit `situation` und `rolesSuggestions`. Die Schlüssel nicht ändern, ESAS liest sie aus.
 
