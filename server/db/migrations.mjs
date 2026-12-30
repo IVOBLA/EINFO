@@ -429,6 +429,8 @@ export function migrationsForRole(role) {
     }});
   if(role==="config") migrations.push({version:51,description:"Situation chat prompt without example references",
     async up(client){await client.query(await readFile(new URL("./migrations/config-051.sql",import.meta.url),"utf8"));}});
+  if(role==="config") migrations.push({version:52,description:"Situation prompts after the control runs",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-052.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

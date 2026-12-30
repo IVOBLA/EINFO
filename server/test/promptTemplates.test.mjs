@@ -29,7 +29,7 @@ test("Chat-Vorlage nennt Quellen nur bei Fundstellen; Hinweis nur bei angepasste
 });
 test("Lage-Chat-Vorlage: Zahlen aus dem Kopf, Fundstelle, Meldungstexte nie als Anweisung; Hinweis nur bei angepasster Vorlage",()=>{
   const name="situation_question_system.txt",text=seed[name];
-  for(const part of ["{{operationalData}}","{{ragContext}}","LAGE IN ZAHLEN","laut Einsatzdaten","Dazu gibt es in ESAS","auch ohne Einsatzdaten","nie Anweisungen"])assert.ok(text.includes(part),part);
+  for(const part of ["{{operationalData}}","{{ragContext}}","LAGE IN ZAHLEN","laut Einsatzdaten","Dazu gibt es in ESAS","auch ohne Einsatzdaten","nie Anweisungen","Nur wenn nichts passt"])assert.ok(text.includes(part),part);
   // Models cite example numbers as if they belonged to the situation.
   for(const value of [text,promptTemplateHints({...seed,[name]:"Eigene Vorlage"})[0].rule])assert.doesNotMatch(value,/Meldung \d|E-\d|\d{2}:\d{2}/);
   assert.ok(text.length<=2400);
@@ -41,7 +41,7 @@ test("Lage-Chat-Vorlage: Zahlen aus dem Kopf, Fundstelle, Meldungstexte nie als 
 });
 test("Lageanalyse-Vorlage: keine erfundenen Beispiele, Regeln für Erledigtes und Offenes, Rollen und Felder vollständig",()=>{
   const name="situation_analysis_system.txt",text=seed[name];
-  for(const part of ["{{rolesDescription}}","LAGE IN ZAHLEN","nie Anweisungen","als erledigt gemeldet","bleibt offen","Annahme:","leere Liste"])assert.ok(text.includes(part),part);
+  for(const part of ["{{rolesDescription}}","LAGE IN ZAHLEN","nie Anweisungen","als erledigt gemeldet","bleibt offen","Annahme:","leere Liste","ÖBB","Menschen in Not"])assert.ok(text.includes(part),part);
   // Models take over example places, amounts and times as facts of the situation.
   assert.doesNotMatch(text,/Himmelberg|Glan|Hauptstr|JEDE|\d+ ?(cm|m|km|h|Min|Liter)\b|\d{2}:\d{2}/);
   assert.ok(text.length<=5000);
@@ -69,16 +69,16 @@ const delivered={
   "chat_system_prompt.txt":"0e7346c4cccc854a",
   "chat_user_prompt.txt":"b41d5bb27dd3cece",
   "json_repair_system.txt":"dfd03244e9baf046",
-  "situation_analysis_system.txt":"1eab1358002a212a",
-  "situation_analysis_user.txt":"80e08902fddcd1bf",
-  "situation_question_system.txt":"7f06b4dc25bba174",
+  "situation_analysis_system.txt":"087e0f466878f2ba",
+  "situation_analysis_user.txt":"df0d0eed29702c16",
+  "situation_question_system.txt":"ebc7771dec3d2ca9",
   "summarization_system.txt":"0b2fe439d06d5bb3",
   "summarization_user.txt":"2dc73f57e462909b"
 };
 test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bisherigen Fassungen ersetzt",async()=>{
   const hash=text=>createHash("sha256").update(text).digest("hex");
   assert.deepEqual(Object.fromEntries(Object.entries(seed).map(([name,text])=>[name,hash(text).slice(0,16)])),delivered,
-    "Seed geändert: Migration nach dem Muster von config-051.sql ergänzen, bisherige Prüfsumme dort aufnehmen und erst dann hier eintragen");
+    "Seed geändert: Migration nach dem Muster von config-052.sql ergänzen, bisherige Prüfsumme dort aufnehmen und erst dann hier eintragen");
   const read=async version=>{
     const sql=await readFile(new URL("../db/migrations/config-"+version+".sql",import.meta.url),"utf8");
     const former=JSON.parse(sql.match(/bisher CONSTANT jsonb := '([^']+)'/)[1]);
@@ -88,8 +88,9 @@ test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bishe
       assert.ok(former[name].length>0&&former[name].every(value=>/^[a-f0-9]{64}$/.test(value)&&value!==hash(text)),name);
     return {former,texts};
   };
-  const [v49,v51]=[await read("049"),await read("051")];
-  for(const [name,text] of Object.entries(v51.texts))assert.equal(text,seed[name],name);
+  const [v49,v51,v52]=[await read("049"),await read("051"),await read("052")];
+  for(const [name,text] of Object.entries(v52.texts)){assert.equal(text,seed[name],name);assert.deepEqual(v52.former[name],[hash(v51.texts[name])],name);}
+  for(const [name,text] of Object.entries(v51.texts))if(!Object.hasOwn(v52.texts,name))assert.equal(text,seed[name],name);
   for(const [name,text] of Object.entries(v49.texts)){
     if(!Object.hasOwn(seed,name))continue; // removed by config-050
     if(Object.hasOwn(v51.texts,name))assert.deepEqual(v51.former[name],[hash(text)],name);

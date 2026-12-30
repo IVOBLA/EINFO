@@ -10,6 +10,14 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 30.12.2026 – KI-Vorlagen nach den Kontrollläufen
+
+- Config-Schema 52 (`config-052.sql`) ersetzt die Fassung von `config-051` in `situation_analysis_system.txt`, `situation_analysis_user.txt` und `situation_question_system.txt`. Angepasste Texte bleiben.
+- „Netzbetreiber“: Nach `config-051` nannten 5 von 6 Antworten zum Bahnunfall den Netzbetreiber, vorher keine. Ursache war vermutlich der Satz „Beim Strom genügt „Netzbetreiber““.
+- Erledigte Maßnahmen ordneten `gemma4:26b-a4b-it-qat` und `gemma4:12b-it-qat` noch in 6 bzw. 7 von 20 Fällen neu an. Der Vergleich steht jetzt als Prüfschritt am Ende des Prompts.
+- „keinen Eintrag“: `gemma4:26b-a4b-it-qat` antwortete in 3 von 40 Lagefragen so, obwohl die Daten vorhanden waren.
+- Benchmark-Läufe vor und nach dieser Änderung sind nicht direkt vergleichbar.
+
 ## Ergänzung 29.12.2026 – Texte für das Modell nach der Messserie berichtigt
 
 - Config-Schema 51 (`config-051.sql`): `situation_question_system.txt` ohne die Beispiele „Meldung 11, 10:20“ und „Einsatzstelle E-7“. In den Endrunden nannten 44 von 126 Antworten diese Nummern als Fundstelle, obwohl es sie in der Lage nicht gab. „Dazu gibt es in ESAS keinen Eintrag“ gilt nicht mehr für Fachfragen. Ersetzt wird nur die Fassung von `config-048` (SHA-256); angepasste Texte bleiben, `promptTemplateHints` weist auf enthaltene Beispiele hin.

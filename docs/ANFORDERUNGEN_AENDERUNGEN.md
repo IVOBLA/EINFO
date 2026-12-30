@@ -1231,3 +1231,12 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   6. Lageanalyse: Offenes bleibt offen, Annahmen sind gekennzeichnet, Mengen und Fristen nur aus den Daten.
   7. Lageanalyse: Vorschläge nur für Stabsstellen mit Bedarf, höchstens 3 je Rolle, jede Maßnahme nur einmal.
   8. Zusammenfassung: Trend und Ausblick nur, wenn die Daten sie stützen.
+
+## 30.12.2026 – KI-Texte nach den Kontrollläufen
+
+- **Anlass:** Die neuen Texte brachten bessere Antworten, es blieben aber einzelne Fehler.
+- **Festlegungen:**
+  1. Lageanalyse: Für Bahnanlagen ist die ÖBB zuständig, für Trinkwasser der Wasserversorger, für das öffentliche Stromnetz der Netzbetreiber.
+  2. Lageanalyse: Gemeldete Menschen in Not und Rettungswege haben Vorrang und erhalten einen Vorschlag, außer die Maßnahme ist erledigt.
+  3. Lageanalyse: Jeder Vorschlag wird vor der Ausgabe mit erledigten Maßnahmen und bestehenden Aufgaben verglichen.
+  4. Lage-Chat: „Dazu gibt es in ESAS keinen Eintrag“ nur, wenn weder Einsatzstellen noch Meldungen oder Aufgaben passen.
