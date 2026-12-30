@@ -227,6 +227,8 @@ Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. Grundlage sind 
 Einsatzstellen und die wichtigsten Meldungen, bei den wichtigsten Einsatzstellen auch Krankenhäuser, Heime, Schulen und ähnliche Einrichtungen im Umkreis von 500 m. Aufgaben anderer Stellen gehen nur als Anzahl ein. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
 
 Vorschläge erscheinen nur, wenn die KI in den Einsatzdaten einen Anlass dafür findet. Eine leere Liste ist keine Entwarnung.
+Gemeldete Menschen in Not und Rettungswege soll die KI zuerst behandeln. Erledigte Maßnahmen und bestehende Aufgaben soll sie
+nicht noch einmal vorschlagen. Das gelingt nicht immer: Vor dem Anlegen einer Aufgabe prüfen, ob es sie schon gibt.
 
 ### Rückmeldungen und Lernen
 
@@ -271,6 +273,9 @@ Bei allen anderen Fragen nennt die KI die Fundstelle, z. B. „laut Meldung 11, 
 Einsatzstellen und Meldungen sie erhalten hat. Bei großen Lagen passen nicht alle ausführlich hinein. Wichtige Angaben vor
 einer Entscheidung immer im Einsatzboard oder Protokoll prüfen. Fragen zur Stabsarbeit, z. B. „Wer koordiniert eine
 Medienanfrage?“, beantwortet die KI aus der Wissensbasis, auch wenn kein Einsatz angelegt ist.
+
+„Dazu gibt es in ESAS keinen Eintrag“ soll die KI nur schreiben, wenn weder Einsatzstellen noch Meldungen oder Aufgaben zur
+Frage passen. Auch diese Auskunft kann falsch sein. Bei wichtigen Fragen im Einsatzboard oder Protokoll nachsehen.
 
 | Modus | Verwendet |
 |---|---|
