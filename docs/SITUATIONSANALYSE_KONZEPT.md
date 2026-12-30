@@ -721,7 +721,7 @@ class SituationAnalyzer {
   // LLM-Aufruf für Analyse
   async generateAnalysis(role, disasterContext, sessionContext, learnedContext) {
     const roleDescriptions = {
-      'LTSTB': 'Leiter Technische Einsatzleitung - Gesamtkoordination',
+      'LTSTB': 'Leiter der Stabsarbeit - führt den Stab und koordiniert die Sachgebiete',
       'S1': 'Personal/Innerer Dienst',
       'S2': 'Lage',
       'S3': 'Einsatz',

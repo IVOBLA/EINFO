@@ -1218,3 +1218,16 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 
 - **Anlass:** Zwei Läufe brachen mit „Modell konnte nicht geladen werden“ ab, obwohl Modell und Grafikkarte fehlerfrei arbeiteten.
 - **Festlegung:** Bricht Ollama eine Antwort wegen endloser Wiederholung ab, ist das ein Ergebnis des Modells. Die Antwort zählt als nicht abgeschlossen, der Lauf geht weiter.
+
+## 29.12.2026 – KI-Texte nach der Messserie
+
+- **Anlass:** Modelle übernahmen Beispiele und Hilfswerte aus den Texten von ESAS als Tatsachen.
+- **Festlegungen:**
+  1. Vorlagen enthalten keine Beispielnummern, die wie echte Einsatzdaten aussehen.
+  2. Fachfragen beantwortet der Lage-Chat auch ohne angelegten Einsatz.
+  3. Entfernungen und Suchbereich werden dem Modell beschriftet übergeben, Ähnlichkeitswerte gar nicht.
+  4. Der LtStb ist Leiter der Stabsarbeit und Stellvertreter des Einsatzleiters. Entscheidungen über den Einsatz trifft der Einsatzleiter.
+  5. Lageanalyse: Erledigte Maßnahmen als erledigt nennen und nicht erneut vorschlagen. Fehlt das Ergebnis, nur dieses abfragen.
+  6. Lageanalyse: Offenes bleibt offen, Annahmen sind gekennzeichnet, Mengen und Fristen nur aus den Daten.
+  7. Lageanalyse: Vorschläge nur für Stabsstellen mit Bedarf, höchstens 3 je Rolle, jede Maßnahme nur einmal.
+  8. Zusammenfassung: Trend und Ausblick nur, wenn die Daten sie stützen.

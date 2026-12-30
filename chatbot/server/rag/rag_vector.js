@@ -443,14 +443,12 @@ export async function getKnowledgeContextVector(query, options = {}) {
   const combined = [...structuredSorted, ...sims].slice(0, k);
 
   for (let i = 0; i < combined.length; i++) {
-    const { idx, s, structured: isStructured, reason } = combined[i];
+    const { idx } = combined[i];
     const ch = meta.chunks[idx];
     if (!ch) continue;
     
-    // Kompakteres Format
-    const header = isStructured
-      ? `[${ch.fileName}|structured${reason ? `:${reason}` : ""}]\n`
-      : `[${ch.fileName}|${s.toFixed(2)}]\n`;
+    // Nur der Dateiname: Den Ähnlichkeitswert gaben Modelle als Seitenangabe aus („e31.pdf|0.48“). Er steht in onChunks.
+    const header = `[${ch.fileName}]\n`;
     const text = currentKnowledgeChunkText(ch);
     const need = header.length + text.length + 2;
     

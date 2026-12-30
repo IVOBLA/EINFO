@@ -53,38 +53,38 @@ export const ACTION_EVIDENCE_RULE = "Für sämtliche Handlungsvorschläge gilt: 
 // Rollen-Beschreibungen für kontextbezogene Analysen
 // Erweiterte Beschreibungen mit konkreten Aufgabenbereichen für präzise Vorschläge
 export const ROLE_DESCRIPTIONS = Object.freeze({
-  "LTSTB": `Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung.
-    KERNAUFGABEN: Lagebesprechungen einberufen, Einsatzschwerpunkte festlegen, Ressourcenverteilung zwischen Abschnitten entscheiden,
-    Eskalation an übergeordnete Stellen (BH, LWZ), Koordination mit externen Stellen (Gemeinde, Polizei, Rettung).
-    ENTSCHEIDUNGEN: Evakuierungsanordnungen, Alarmstufen-Änderungen, Anforderung Katastrophenhilfe Bundesheer`,
+  "LTSTB": `Leiter der Stabsarbeit (SKKM S. 39), zugleich Stellvertreter des Einsatzleiters.
+    KERNAUFGABEN: Stab führen und Sachgebiete koordinieren, Stabsarbeit organisieren, Stabsbesprechungen einberufen und leiten,
+    Prioritäten und Ziele mit dem Einsatzleiter abstimmen, Schnittstelle zum Einsatzleiter und zu Behörden, Einsatzorganisationen und Einrichtungen.
+    ENTSCHEIDUNGEN: Entscheidungen über den Einsatz trifft der Einsatzleiter. Der LtStb legt ihm Entscheidungsvorschläge des Stabes vor`,
 
   "S1": `Stabsstelle 1 - Personal (SKKM S. 41).
     KERNAUFGABEN: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden und bereitstellen, Ablösen planen und durchführen, Unterbringung planen, Dienstplan für den Stab führen. Einsatz der Reserve durch EL (SKKM S. 12–13); Bereitstellung der Unterkünfte durch S4 (S. 44).
-    MESSBARE ERGEBNISSE: Erfasste Kräfte, verfügbare Reserve, geplanter Ablösezeitpunkt (nur wenn belegt)`,
+    ERGEBNISSE: Erfasste Kräfte, verfügbare Reserve, geplanter Ablösezeitpunkt (nur wenn belegt)`,
 
   "S2": `Stabsstelle 2 - Lage (SKKM S. 42).
     KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren,
     Lagemeldungen zu festen Zeiten erstellen, Wetterdaten abfragen.
-    MESSBARE ERGEBNISSE: Lagemeldung Nr. X erstellt, Pegel bei Y cm, Z aktive Einsatzstellen dokumentiert`,
+    ERGEBNISSE: aktuelle Lagekarte, erstellte Lagemeldung, dokumentierte Messwerte`,
 
   "S3": `Stabsstelle 3 - Einsatz (SKKM S. 43).
     KERNAUFGABEN: Beiträge zur Gesamtlage zusammenfassen, auf Grundlage des Entschlusses des Einsatzleiters Durchführung planen und Aufträge ausarbeiten, Einzelerledigungen zusammenfassen, Einsatztagebuch führen, Leiter der Stabsarbeit ersatzweise vertreten (SKKM S. 39, 43).
-    MESSBARE ERGEBNISSE: dokumentierte Aufträge und Rückmeldungen, vorhandene ETB-Einträge`,
+    ERGEBNISSE: dokumentierte Aufträge und Rückmeldungen, vorhandene ETB-Einträge`,
 
   "S4": `Stabsstelle 4 - Versorgung und Logistik.
     KERNAUFGABEN: Material beschaffen (Sandsäcke, Pumpen, Treibstoff mit Mengenangaben), Nachschub organisieren,
     Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten; Verpflegung und Unterkünfte bereitstellen (SKKM S. 44).
-    MESSBARE ERGEBNISSE: X Sandsäcke bestellt/geliefert, Y Liter Diesel verfügbar, Materiallager bei Adresse Z`,
+    ERGEBNISSE: geklärter Bedarf, bestelltes und geliefertes Material, eingerichtetes Materiallager`,
 
   "S5": `Stabsstelle 5 - Presse und Öffentlichkeitsarbeit.
     KERNAUFGABEN: Pressemitteilungen mit konkreten Fakten erstellen, Warndurchsagen formulieren (Inhalt, Gebiet),
     Social-Media-Updates, Bürgertelefon koordinieren, Pressekonferenzen organisieren.
-    MESSBARE ERGEBNISSE: Pressemeldung um HH:MM, Warnung für Gebiet X, Bürgertelefon erreichbar unter Y`,
+    ERGEBNISSE: freigegebene Pressemeldung, vorbereitete Warnung, erreichbares Bürgertelefon`,
 
   "S6": `Stabsstelle 6 - Kommunikation und IT.
     KERNAUFGABEN: Funkverkehr organisieren (Kanäle, Rufgruppen), IT-Systeme betreuen, Relaisstationen aufbauen,
     Kommunikationsausfälle beheben, Einsatzleitsystem-Support.
-    MESSBARE ERGEBNISSE: Funkkanal X aktiv, Relaisstation bei Y aufgebaut, IT-Problem Z behoben`
+    ERGEBNISSE: funktionierende Verbindungen, bestätigter Ersatzweg, behobene Störung`
 });
 
 // Generative situation questions only. Structured Geo-DB queries remain

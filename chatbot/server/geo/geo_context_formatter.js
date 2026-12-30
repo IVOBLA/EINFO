@@ -7,8 +7,18 @@
 function formatDistance(meters) {
   if (meters == null) return "";
   if (meters < 1000) return `${Math.round(meters)} m`;
-  return `${(meters / 1000).toFixed(1)} km`;
+  return `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
 }
+
+// Eigene Zeile mit Bezeichnung: Aus „(4.0 km)“ machten Modelle Flächen, Suchradien oder eine Anzahl.
+const distanceLine = row => row.distance_m != null ? `  Entfernung vom Bezugspunkt: ${formatDistance(row.distance_m)}\n` : "";
+
+const SCOPE_LABELS = {
+  "gesamt": "gesamter Datenbestand, nicht auf den Einsatzbereich beschränkt",
+  "Einsatzbereich (BBox)": "nur Einsatzbereich",
+  "Einsatzbereich": "nur Einsatzbereich",
+};
+const scopeLine = scope => `Suchbereich: ${SCOPE_LABELS[scope] ?? (scope || "unbekannt")}\n`;
 
 /**
  * Formatiert POI-Ergebnisse als Kontextblock.
@@ -24,14 +34,16 @@ export function formatPoiContext(rows, meta = {}) {
     return (
       `### GEOGRAFISCHE ERGEBNISSE (PostGIS) — 0 gefunden ###\n` +
       `Typ: ${label}\n` +
-      `Scope: ${scope || "unbekannt"}\n` +
+      scopeLine(scope) +
       `0 Ergebnisse. Dies ist ein gültiges deterministisches Ergebnis aus der OSM-Datenbank.\n`
     );
   }
 
   const limited = rows.slice(0, 10);
   let ctx = `### GEOGRAFISCHE ERGEBNISSE (PostGIS) — ${rows.length} gefunden ###\n`;
-  if (scope) ctx += `Scope: ${scope}\n`;
+  if (scope) ctx += scopeLine(scope);
+  // Bei Listen hat ESAS Kategorie und Suchbereich schon angewendet. Ohne diesen Satz ließen Modelle Treffer außerhalb weg.
+  if (type.startsWith("GEO_LIST")) ctx += `Kategorie und Suchbereich sind bereits angewendet. Alle folgenden Treffer gehören zur Antwort${scope === "gesamt" ? ", auch jene außerhalb des Einsatzbereichs" : ""}.\n`;
   ctx += `\n`;
 
   for (const row of limited) {
@@ -39,13 +51,11 @@ export function formatPoiContext(rows, meta = {}) {
     const cat = row.category_norm || row.provider_type_norm || "";
     const addr = row.address_full || "";
     const muni = row.municipality || "";
-    const dist = row.distance_m != null ? formatDistance(row.distance_m) : "";
     const coords = `${row.lat?.toFixed(5)}, ${row.lon?.toFixed(5)}`;
 
     ctx += `- ${name}`;
     if (cat) ctx += ` [${cat}]`;
-    if (dist) ctx += ` (${dist})`;
-    ctx += `\n`;
+    ctx += `\n${distanceLine(row)}`;
     if (addr) ctx += `  Adresse: ${addr}\n`;
     if (muni) ctx += `  Gemeinde: ${muni}\n`;
     ctx += `  Koordinaten: ${coords}\n`;
@@ -78,7 +88,7 @@ export function formatProviderContext(rows, meta = {}) {
     return (
       `### PROVIDER / RESSOURCEN (PostGIS) — 0 gefunden ###\n` +
       `Suchbegriff: ${searchTerm}\n` +
-      `Scope: ${scope || "unbekannt"}\n` +
+      scopeLine(scope) +
       `Keine passenden Provider/Ressourcen gefunden.\n`
     );
   }
@@ -86,7 +96,7 @@ export function formatProviderContext(rows, meta = {}) {
   const limited = rows.slice(0, 10);
   let ctx = `### PROVIDER / RESSOURCEN (PostGIS) — ${rows.length} gefunden ###\n`;
   if (searchTerm) ctx += `Suchbegriff: ${searchTerm}\n`;
-  if (scope) ctx += `Scope: ${scope}\n`;
+  if (scope) ctx += scopeLine(scope);
   ctx += `\n`;
 
   for (const row of limited) {
@@ -94,12 +104,10 @@ export function formatProviderContext(rows, meta = {}) {
     const ptype = row.provider_type_norm || "unknown";
     const addr = row.address_full || "";
     const muni = row.municipality || "";
-    const dist = row.distance_m != null ? formatDistance(row.distance_m) : "";
     const coords = `${row.lat?.toFixed(5)}, ${row.lon?.toFixed(5)}`;
 
     ctx += `- ${name} [${ptype}]`;
-    if (dist) ctx += ` (${dist})`;
-    ctx += `\n`;
+    ctx += `\n${distanceLine(row)}`;
     if (addr) ctx += `  Adresse: ${addr}\n`;
     if (muni) ctx += `  Gemeinde: ${muni}\n`;
     ctx += `  Koordinaten: ${coords}\n`;
@@ -125,7 +133,7 @@ export function formatBuildingCountContext(result) {
   return (
     `### GEBÄUDEZÄHLUNG (PostGIS) ###\n` +
     `Anzahl: ${count}\n` +
-    `Scope: ${scope}\n` +
+    scopeLine(scope) +
     `Es gibt exakt ${count} Gebäude im angegebenen Bereich.\n` +
     `Dies ist ein gültiges deterministisches Ergebnis aus der OSM-Datenbank.\n`
   );

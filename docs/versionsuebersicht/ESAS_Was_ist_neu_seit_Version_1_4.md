@@ -422,6 +422,16 @@ praktischer Auswirkung.
 * *Neu:* Zählungen und einfache Listen beantwortet ESAS im Lage-Chat selbst, ohne KI-Modell und auch während einer
   laufenden KI-Analyse.
 * *Geändert:* Im Modus „Allgemein“ antwortet der Lage-Chat ohne Einsatzdaten, nur mit der Wissensbasis.
+* *Verbessert:* Der KI sind im Lage-Chat keine Beispielnummern mehr vorgegeben, die sie irrtümlich als Fundstelle nennen
+  konnte. Fragen zur Stabsarbeit sind auch ohne angelegten Einsatz vorgesehen.
+* *Verbessert:* Der Stabschat erhält Entfernungen und Suchbereich bei Ortsfragen eindeutig beschriftet und bei Fundstellen
+  nur den Dateinamen statt eines Zahlenwerts, den er als Seite ausgeben konnte.
+* *Behoben:* Die KI kannte den LtStb als „Leiter Technischer Einsatzleitung“ mit Aufgaben des Einsatzleiters. Richtig ist:
+  Leiter der Stabsarbeit und Stellvertreter des Einsatzleiters.
+* *Verbessert:* Die Vorgaben für die Lageanalyse sind neu und kürzer. Die KI soll erledigte Maßnahmen als erledigt nennen
+  und nicht noch einmal vorschlagen, Offenes als offen anführen, Annahmen kennzeichnen und Vorschläge nur
+  für Stabsstellen mit Bedarf machen. Selbst angepasste Vorlagen bleiben unverändert.
+* *Verbessert:* Die Zusammenfassung der Lage soll einen Trend oder Ausblick nur noch nennen, wenn die Daten ihn stützen.
 * *Neu:* Entfernungen im Lage-Chat haben einen genannten Bezugspunkt, zum Beispiel eine Einsatzstelle oder Adresse. Ist der
   Ort nicht eindeutig, fragt ESAS nach. Neue Objektarten sind unter anderem Hydranten, Saugstellen, Löschteiche, Pumpwerke
   und Defibrillatoren.

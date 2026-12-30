@@ -48,6 +48,14 @@ describe("getKnowledgeContextWithSources ohne Ollama", () => {
     expect(res.sources[0].fileName).toBe(meta.chunks[target].fileName);
     expect(res.sources[0].score).toBeGreaterThan(0.99);
   });
+
+  it("nennt dem Modell nur den Dateinamen, nicht den Ähnlichkeitswert", async () => {
+    embedMock.mockResolvedValueOnce(Float32Array.from([0, 0, 0, 0, 0, 1]));
+    const { getKnowledgeContextVector } = await import("../server/rag/rag_vector.js"), chunks = [];
+    const context = await getKnowledgeContextVector("zzqq", { topK: 1, threshold: 0.99, onChunks: (used) => chunks.push(...used) });
+    expect(context).toBe("[fixture-5.md]\nTestwissen 5");
+    expect(chunks[0].score).toBeGreaterThan(0.99);
+  });
 });
 
 it("liefert bei einem alten S3-Indexchunk die korrigierte Rollenquelle",async()=>{
