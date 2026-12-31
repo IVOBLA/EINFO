@@ -10,6 +10,12 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 31.12.2026 – Übung im Adminpanel
+
+- `ExerciseAdminPanel.jsx` (Bereich „KI & Chatbot“) steuert die Übung über die vorhandenen Weiterleitungen `/api/sim/start`, `/api/sim/pause` und `/api/sim/status`. Keine neue Route, keine Migration. `client/src/utils/exerciseStatus.mjs` übersetzt den Stand in Anzeige und erlaubte Schaltflächen.
+- Der Stand wird nur bei geöffnetem Bereich alle 10 Sekunden abgefragt.
+- `chatbot/server/index.js`: `closeAudit` schließt das Übungsprotokoll, wenn die Übung beendet wird oder ihre Dauer abläuft. Bisher rief die Chatbot-Seite dafür zusätzlich `/api/audit/end` auf. Nach Ablauf der Dauer blieb das Protokoll offen, und die nächste Übung schrieb hinein.
+
 ## Ergänzung 31.12.2026 – Vergleich der KI-Vorschläge mit Aufgaben
 
 - `suggestion_filter.js`, `isSimilarToTask`: Der Text wurde vor der Suche nach Namen kleingeschrieben, Orte wurden daher nie gefunden. Als Schlüsselwörter blieben fast nur Zahlen, auch die Ziffer aus „S3“. Eine gleiche Ziffer in einer offenen Aufgabe genügte zum Verwerfen.

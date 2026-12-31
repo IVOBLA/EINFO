@@ -427,6 +427,18 @@ const P = {
     fehler: "Status „nicht erreichbar“: Dienste per systemd prüfen, Logs herunterladen. Chatbot-Endpunkte werden nur aufgerufen, wenn der Chatbot läuft.",
     sicherheit: "Der Chatbot hat keinen Internetzugang außer der optionalen Websuche im Chat.",
   },
+  exercise: {
+    title: "Übung",
+    zweck: "Startet Übungen mit Simulation, hält sie an, setzt sie fort und beendet sie. Die Chatbot-Seite am Server ist dafür nicht mehr nötig.",
+    funktion: "Die Anzeige nennt Zustand, Szenario und Übungszeit, darunter stehen die Gefahren des Drehbuchs und die letzten Ereignisse. Zustände: „Läuft“, „Pausiert – keine Stabsstelle angemeldet“, „Angehalten“ und „Beendet“. In jedem Takt rechnet ESAS die Lage nach dem Drehbuch weiter und handelt für alle nicht angemeldeten Stabsstellen.",
+    voraussetzungen: "Der Chatbot läuft (Abschnitt „Chatbot & Worker“) und mindestens eine Szenariovorlage enthält ein Drehbuch. " + ADMIN_ONLY,
+    einrichtung: "Szenario wählen, „Übung starten“ und die Rückfrage bestätigen. Danach meldet sich mindestens eine Stabsstelle in ESAS an. Ein Speichern ist nicht nötig.",
+    auswirkungen: "Die Übung legt Einsatzstellen, Meldungen und Aufgaben im aktuellen Arbeitsbereich an und teilt für unbesetzte Stellen Einheiten zu. „Anhalten“ stoppt die Übungszeit samt allen Fristen. Nach „Beenden“ bleiben alle Einträge der Übung erhalten.",
+    betrieb: "Im Echtbetrieb läuft keine Simulation, dort keine Übung starten. Eine Übung läuft nur, wenn LtStb, LtStbStv oder S1 bis S6 angemeldet ist. Meldestelle und Admin allein genügen nicht. Zwei Minuten nach dem Schließen des letzten Browsers steht die Übungszeit und läuft nach der nächsten Anmeldung weiter. Angehaltene Übungen überstehen einen Neustart.",
+    empfehlungen: "Vor der Übung die Stabsstellen anmelden und die Lage zurücksetzen, damit keine Einträge früherer Übungen stören. Nach der Übung „Beenden“ wählen.",
+    fehler: "„Chatbot gestoppt“: im Abschnitt „Chatbot & Worker“ starten. „In diesem Arbeitsbereich läuft bereits eine Übung“: diese zuerst beenden. „Szenario ungültig“: Drehbuch unter „Szenariovorlagen“ berichtigen. Bleibt die Übungszeit trotz Anmeldung stehen, den Worker prüfen.",
+    sicherheit: "Starten, Anhalten und Beenden verlangt der Server von einem Administrator. Port 3100 muss dafür nicht im Netz freigegeben werden: Die Chatbot-Seite dort hat keine eigene Anmeldung.",
+  },
   "chatbot-behavior": {
     title: "KI-Kontextparameter",
     zweck: "Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt, und legt den eigenen Bezirk für Ortsfragen fest.",

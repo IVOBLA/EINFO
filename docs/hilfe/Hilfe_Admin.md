@@ -1100,7 +1100,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche, Export und Import.
+Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Übung, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche, Export und Import.
 
 ### KI-Modellbenchmark (optionales Zusatzmodul)
 
@@ -1229,6 +1229,37 @@ Bedienelemente:
 | Chatbot stoppen | Beendet den Chatbot-Dienst. Wirkt sofort beim Klick, ohne „Speichern“. | Im Betrieb: KI-Chat und Simulation stehen danach nicht mehr zur Verfügung; EINFO selbst läuft ohne KI weiter |
 | Worker starten | Startet den Worker, der den Takt der Übung vorgibt. Beim Start einer Übung geschieht das von selbst. Ohne laufende Übung beendet er sich wieder. Wirkt sofort beim Klick, ohne „Speichern“. | – |
 | Worker stoppen | Hält den Worker an. Die Übungszeit steht, bis er wieder läuft. Wirkt sofort beim Klick, ohne „Speichern“. | – |
+
+### Übung
+
+**Zweck:** Startet Übungen mit Simulation, hält sie an, setzt sie fort und beendet sie. Die Chatbot-Seite am Server ist dafür nicht mehr nötig.
+
+**Funktionsweise:** Die Anzeige nennt Zustand, Szenario und Übungszeit, darunter stehen die Gefahren des Drehbuchs und die letzten Ereignisse. Zustände: „Läuft“, „Pausiert – keine Stabsstelle angemeldet“, „Angehalten“ und „Beendet“. In jedem Takt rechnet ESAS die Lage nach dem Drehbuch weiter und handelt für alle nicht angemeldeten Stabsstellen.
+
+**Voraussetzungen:** Der Chatbot läuft (Abschnitt „Chatbot & Worker“) und mindestens eine Szenariovorlage enthält ein Drehbuch. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Szenario wählen, „Übung starten“ und die Rückfrage bestätigen. Danach meldet sich mindestens eine Stabsstelle in ESAS an. Ein Speichern ist nicht nötig.
+
+**Auswirkungen:** Die Übung legt Einsatzstellen, Meldungen und Aufgaben im aktuellen Arbeitsbereich an und teilt für unbesetzte Stellen Einheiten zu. „Anhalten“ stoppt die Übungszeit samt allen Fristen. Nach „Beenden“ bleiben alle Einträge der Übung erhalten.
+
+**Betriebsabhängigkeiten:** Im Echtbetrieb läuft keine Simulation, dort keine Übung starten. Eine Übung läuft nur, wenn LtStb, LtStbStv oder S1 bis S6 angemeldet ist. Meldestelle und Admin allein genügen nicht. Zwei Minuten nach dem Schließen des letzten Browsers steht die Übungszeit und läuft nach der nächsten Anmeldung weiter. Angehaltene Übungen überstehen einen Neustart.
+
+**Empfehlungen:** Vor der Übung die Stabsstellen anmelden und die Lage zurücksetzen, damit keine Einträge früherer Übungen stören. Nach der Übung „Beenden“ wählen.
+
+**Fehlerbehebung:** „Chatbot gestoppt“: im Abschnitt „Chatbot & Worker“ starten. „In diesem Arbeitsbereich läuft bereits eine Übung“: diese zuerst beenden. „Szenario ungültig“: Drehbuch unter „Szenariovorlagen“ berichtigen. Bleibt die Übungszeit trotz Anmeldung stehen, den Worker prüfen.
+
+**Sicherheit:** Starten, Anhalten und Beenden verlangt der Server von einem Administrator. Port 3100 muss dafür nicht im Netz freigegeben werden: Die Chatbot-Seite dort hat keine eigene Anmeldung.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Aktualisieren | Lädt den Stand der Übung und die Szenarien neu. Der Stand aktualisiert sich zusätzlich alle 10 Sekunden. | Deaktiviert, wenn gerade ein Befehl läuft |
+| Szenario wählen | Szenario für die nächste Übung. Startbar sind nur Szenariovorlagen mit Drehbuch. | Deaktiviert, wenn der Master-Lock aktiv ist oder gerade ein Befehl läuft |
+| Übung starten | Startet nach einer Rückfrage eine neue Übung mit dem gewählten Szenario. Den Worker startet ESAS dabei selbst. Wirkt sofort beim Klick, ohne „Speichern“. | Abhängig von: Chatbot läuft, Szenario gewählt; Im Betrieb: Der erste Schritt folgt, sobald eine Stabsstelle angemeldet ist; Deaktiviert, wenn der Master-Lock aktiv ist, kein Szenario gewählt ist oder der Chatbot nicht läuft; **Achtung:** Die Übung schreibt in den aktuellen Arbeitsbereich. Nicht während eines echten Einsatzes starten |
+| Übung anhalten | Hält die Übungszeit samt allen Fristen an. Der Stand bleibt auch bei einem Neustart erhalten. Wirkt sofort beim Klick, ohne „Speichern“. | Deaktiviert, wenn der Master-Lock aktiv ist oder gerade ein Befehl läuft |
+| Übung fortsetzen | Setzt die angehaltene Übung an derselben Stelle fort. Wirkt sofort beim Klick, ohne „Speichern“. | Deaktiviert, wenn der Master-Lock aktiv ist oder gerade ein Befehl läuft |
+| Übung beenden | Beendet die Übung nach einer Rückfrage endgültig. Einsatzstellen, Meldungen und Aufgaben der Übung bleiben erhalten. Wirkt sofort beim Klick, ohne „Speichern“. | Deaktiviert, wenn der Master-Lock aktiv ist oder gerade ein Befehl läuft; **Achtung:** Eine beendete Übung lässt sich nicht fortsetzen |
 
 ### Worker-Intervall
 

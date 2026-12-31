@@ -1576,7 +1576,7 @@ Stand der Übung unter `simulation`: `running`, `paused`, `waitingForRoles`, `el
 Szenario der laufenden Übung, sonst `null`.
 
 #### POST `/api/sim/pause`
-Hält die Übung an und stoppt den Worker. Mit `{"end":true}` endet sie endgültig.
+Hält die Übung an und stoppt den Worker. Mit `{"end":true}` endet sie endgültig, das Übungsprotokoll wird dabei gespeichert (wie auch nach Ablauf der Dauer). Fehler: 404 ohne laufende Übung.
 
 #### POST `/api/sim/step`
 Rückt die Übung um einen Schritt vor.

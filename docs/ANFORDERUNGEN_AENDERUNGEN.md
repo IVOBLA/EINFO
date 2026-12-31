@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 31.12.2026 – Übung im Adminpanel starten
+
+- **Vorgabe:** Übungen mit Simulation sollen sich im Adminpanel starten lassen.
+- **Grund:** Die Bedienseite des Chatbots ist nur am Server selbst erreichbar (`127.0.0.1:3100`) und hat keine Anmeldung. Von anderen Rechnern war ein SSH-Tunnel nötig.
+- **Umsetzung:** Abschnitt „Übung“ mit Szenarioauswahl, Starten, Anhalten, Fortsetzen, Beenden und Stand der Übung. Er verwendet die vorhandenen, für Änderungen auf Administratoren beschränkten Routen `/api/sim/*`. Die Chatbot-Seite bleibt unverändert bedienbar, Port 3100 bleibt lokal.
+
 ## 31.12.2026 – KI-Vorschläge nicht zu Unrecht verwerfen
 
 - **Vorgabe:** Rollenkürzel zählen beim Vergleich mit Aufgaben nicht als Zahl, Orte werden erkannt. Vorschläge, die einer erledigten Aufgabe ähneln, werden gekennzeichnet statt verworfen.

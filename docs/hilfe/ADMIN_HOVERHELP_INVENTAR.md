@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 643 |
-| davon mit Hoverhelp | 643 (100 %) |
-| Hilfetexte (Controls) | 648 |
-| Panels mit ausführlicher Hilfe | 70 |
+| Bedienelemente im Adminpanel | 649 |
+| davon mit Hoverhelp | 649 (100 %) |
+| Hilfetexte (Controls) | 654 |
+| Panels mit ausführlicher Hilfe | 71 |
 
 ## Panels
 
@@ -46,6 +46,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `textinput` | Texteingabe (Wortvorschläge / Rechtschreibung) | 3 |
 | `thesaurus` | Textbausteine (Thesaurus) | 4 |
 | `chatbot` | Chatbot & Worker | 5 |
+| `exercise` | Übung | 6 |
 | `chatbot-behavior` | KI-Kontextparameter | 12 |
 | `worker` | Worker-Intervall | 1 |
 | `ai-geo-memory` | Geografisches KI-Gedächtnis | 14 |
@@ -649,6 +650,12 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.regionalReset` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.typeAdd` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.regionalSave` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.refresh` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.resume` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.pause` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.end` |
+| components/ExerciseAdminPanel.jsx | select | `exercise.scenario` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.start` |
 | components/ScenarioTemplateAdminPanel.jsx | select | `scenario-templates.select` |
 | components/ScenarioTemplateAdminPanel.jsx | button:button | `scenario-templates.refresh` |
 | components/ScenarioTemplateAdminPanel.jsx | input:checkbox | `scenario-templates.remove` |

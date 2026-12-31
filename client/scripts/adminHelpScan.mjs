@@ -46,6 +46,7 @@ export const ADMIN_FILES = [
   "src/components/PegelSourceAdminPanel.jsx",
   "src/components/PrintCopiesAdminPanel.jsx",
   "src/components/RegionalEtbRulesAdmin.jsx",
+  "src/components/ExerciseAdminPanel.jsx",
   "src/components/ScenarioTemplateAdminPanel.jsx",
   "src/components/SessionPolicyAdminPanel.jsx",
   "src/components/SpeechAdminPanel.jsx",

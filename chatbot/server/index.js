@@ -409,8 +409,10 @@ app.get("/api/sim/status", async (_req, res) => {
 
 app.post("/api/sim/pause", async (req, res) => {
   try {
-    const status = await haltSimulation({ paused: true, end: req.body?.end === true });
+    const end = req.body?.end === true;
+    const status = await haltSimulation({ paused: true, end });
     await stopWorker();
+    if (end) await closeAudit();
     res.json({ ok: true, simulation: status });
   } catch (err) {
     res.status(err.status || 500).json({ ok: false, error: err.reason || String(err) });
@@ -427,6 +429,7 @@ app.post("/api/sim/step", async (req, res) => {
     broadcastSSE("simulation_timeout", { message: `Übung beendet (${result.elapsedMinutes} Minuten)`, elapsedMinutes: result.elapsedMinutes });
     // Im Takt beendet sich der Worker nach dem letzten Schritt selbst, von Hand ausgelöst weiß er davon noch nichts.
     if (req.body?.source !== "worker") await stopWorker();
+    await closeAudit();
   }
   // Warten, angehalten und beendet sind normale Zustände, kein Fehler.
   res.status(result.ok || result.reason !== "error" ? 200 : 500).json(result);
@@ -1610,24 +1613,29 @@ app.post("/api/audit/start", async (req, res) => {
   }
 });
 
+// Übungsprotokoll speichern und offene Seiten benachrichtigen. Ohne dieses Protokoll (z. B. nach einem Neustart) geschieht nichts.
+async function closeAudit() {
+  try {
+    const result = await endAuditTrail();
+    if (!result) return null;
+    const info = { exerciseId: result.metadata?.exerciseId, eventCount: result.events?.length };
+    logInfo("Übung beendet", info);
+    broadcastSSE("exercise_ended", info);
+    return result;
+  } catch (err) {
+    // Die Übung selbst ist schon beendet, der Fehler ändert daran nichts.
+    logError("Übungsprotokoll nicht gespeichert", { error: String(err) });
+    return null;
+  }
+}
+
 // Übung beenden und speichern
 app.post("/api/audit/end", async (req, res) => {
   try {
-    const result = await endAuditTrail();
+    const result = await closeAudit();
     if (!result) {
       return res.status(400).json({ ok: false, error: "Keine aktive Übung" });
     }
-    logInfo("Übung beendet", { 
-      exerciseId: result.metadata?.exerciseId,
-      eventCount: result.events?.length 
-    });
-    
-    // SSE-Broadcast
-    broadcastSSE("exercise_ended", { 
-      exerciseId: result.metadata?.exerciseId,
-      eventCount: result.events?.length 
-    });
-    
     res.json({ ok: true, result });
   } catch (err) {
     logError("Übung beenden fehlgeschlagen", { error: String(err) });
