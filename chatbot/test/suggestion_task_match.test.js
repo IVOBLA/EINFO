@@ -27,13 +27,17 @@ describe("Vergleich der KI-Vorschläge mit vorhandenen Aufgaben",()=>{
 
   it("blendet einen Vorschlag aus, der gegenüber der offenen Aufgabe nichts Neues enthält",async()=>{
     boards={S2:{items:[task("Tragfähigkeit der Brücke Nord klären","S2 klärt die Tragfähigkeit bei Pegel 3,2 m.","In Bearbeitung")]}};
-    expect(await run("S2",suggestion("Tragfähigkeit der Brücke Nord klären","Die Tragfähigkeit ist zu klären."))).toEqual([]);
+    expect(await run("S2",suggestion("Tragfähigkeit der Brücke Nord klären","Die Tragfähigkeit ist bei Pegel 3,2 m zu klären."))).toEqual([]);
   });
 
   it.each([
     ["anderer Ort im Titel","Medikamentenbedarf im Notquartier West klären","","Medikamentenbedarf im Notquartier Ost klären",""],
     ["andere Nummer","Ablöse für Probeweg 3 einteilen","","Ablöse für Probeweg 5 einteilen",""],
     ["andere Zone","Warnung für Zone A erstellen","","Warnung für Zone B erstellen",""],
+    ["zusätzliche Maßnahme in der Beschreibung","Brücke prüfen","","Brücke prüfen","Brücke nicht betreten, sofort vollständig sperren und großräumig umfahren lassen."],
+    ["Verneinung","Brücke Nord sperren","","Brücke Nord nicht sperren",""],
+    ["weiterer Bedarf","Pumpen anfordern","","Weitere Pumpen anfordern",""],
+    ["anderes Geschoß","Wohnung im EG räumen","","Wohnung im OG räumen",""],
     ["anderer Ort in der Beschreibung","Schadensstelle erkunden","Buchegg","Schadensstelle erkunden","Kirchau"]
   ])("lässt neuen Bedarf sichtbar: %s",async(_name,taskTitle,taskDesc,title,description)=>{
     boards={S3:{items:[task(taskTitle,taskDesc)]}};

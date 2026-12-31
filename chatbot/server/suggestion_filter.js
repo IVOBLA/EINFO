@@ -71,9 +71,10 @@ function textSimilarity(text1, text2) {
   return intersection / union;
 }
 
-const STOPWORDS = new Set(("aber alle allen als auch auf aus bei beim bis das dass dem den der des die dies diese dieser durch "
-  + "ein eine einem einen einer eines erneut für gegen hat haben ihr ihre ist kann mit muss nach nicht noch nur oder per sein seine "
-  + "sich sie sind sofort soll sowie über und unter vom von vor weiter weitere werden wird wurde wurden zum zur zwischen "
+// Nur Füllwörter. „nicht“, „weitere“, „erneut“, „vor“ und „nach“ ändern den Auftrag und gehören daher nicht dazu.
+const STOPWORDS = new Set(("ab aber als am an auch auf aus bei beim da das dass dem den der des die dies diese dieser durch "
+  + "ein eine einem einen einer eines er es für hat haben ihr ihre im in ist kann mit muss nur ob oder per sein seine "
+  + "sich sie sind so soll sowie um und vom von werden wird wurde wurden zu zum zur "
   + "aktuell aktuelle aktuellen aktueller lfd nr uhr").split(" "));
 // „S3 plant …“ nennt die Stelle, keine Zahl. Ohne diese Ausnahme gleicht „S3“ jeder Aufgabe mit einer 3.
 const ROLE_LABEL = /(?<![\p{L}\p{N}])(?:S[1-6]|LtStb(?:Stv)?)(?![\p{L}\p{N}])/giu;
@@ -84,18 +85,17 @@ const stem = (word) => {
 
 /**
  * Zerlegt einen Text für den Vergleich mit Aufgaben:
- * words = bedeutungstragende Wörter, names = davon großgeschriebene (Orte, Namen, Dinge), marks = Zahlen und Einzelbuchstaben („Zone A“).
+ * words = bedeutungstragende Wörter, marks = Zahlen und Einzelbuchstaben („Zone A“).
  */
 function comparableText(text) {
-  const words = new Set(), names = new Set(), marks = new Set();
+  const words = new Set(), marks = new Set();
   for (const token of String(text ?? "").replace(ROLE_LABEL, " ").match(/[\p{L}\p{N}]+/gu) ?? []) {
     if (/\d/.test(token) || /^\p{Lu}$/u.test(token)) { marks.add(token.toLowerCase()); continue; }
     const word = token.toLowerCase();
-    if (word.length < 3 || STOPWORDS.has(word)) continue;
+    if (word.length < 2 || STOPWORDS.has(word)) continue;
     words.add(stem(word));
-    if (/^\p{Lu}/u.test(token)) names.add(stem(word));
   }
-  return { words, names, marks };
+  return { words, marks };
 }
 
 const containsAll = (part, whole) => [...part].every((entry) => whole.has(entry));
@@ -106,14 +106,14 @@ const share = (part, whole) => part.size ? [...part].filter((word) => hasRelated
 
 /**
  * Vergleicht einen Vorschlag mit einer Aufgabe derselben Rolle.
- * duplicate: Der Vorschlag enthält gegenüber der Aufgabe nichts Neues (kein anderer Ort, keine andere Zahl).
+ * duplicate: Der Vorschlag enthält gegenüber der Aufgabe nichts Neues (kein anderer Ort, keine andere Zahl, keine weitere Maßnahme).
  * similar:   Die Titel überschneiden sich deutlich. Ob es dieselbe Aufgabe ist, entscheidet der Mensch.
  */
 export function compareWithTask(suggestion, task) {
   const title = comparableText(suggestion.title), text = comparableText(`${suggestion.title ?? ""} ${suggestion.description ?? ""}`);
   const taskTitle = comparableText(task.title), taskText = comparableText(`${task.title ?? ""} ${task.desc ?? task.description ?? ""}`);
   const duplicate = title.words.size > 0 && taskTitle.words.size > 0
-    && containsAll(title.words, taskText.words) && containsAll(text.names, taskText.words) && containsAll(text.marks, taskText.marks)
+    && containsAll(text.words, taskText.words) && containsAll(text.marks, taskText.marks)
     && containsAll(taskTitle.words, text.words) && containsAll(taskTitle.marks, text.marks);
   const own = share(title.words, taskText.words), other = share(taskTitle.words, text.words);
   const shared = [...text.words].filter((word) => hasRelated(word, taskText.words)).length;
