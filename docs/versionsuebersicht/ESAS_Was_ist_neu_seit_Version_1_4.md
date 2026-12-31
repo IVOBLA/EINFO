@@ -433,6 +433,9 @@ praktischer Auswirkung.
   für Stabsstellen mit Bedarf machen. Selbst angepasste Vorlagen bleiben unverändert.
 * *Verbessert:* Die Lageanalyse soll gemeldete Menschen in Not und Rettungswege zuerst behandeln und bei Bahn, Trinkwasser
   und Strom die jeweils zuständige Stelle nennen.
+* *Behoben:* ESAS verwarf richtige KI-Vorschläge, wenn eine offene Aufgabe zufällig dieselbe Zahl enthielt.
+* *Neu:* Ähnelt ein KI-Vorschlag einer vorhandenen Aufgabe der eigenen Rolle, steht das dabei: „Ähnliche Aufgabe vorhanden“
+  oder „Möglicherweise schon erledigt“. Ausgeblendet wird er nur, wenn er gegenüber einer offenen Aufgabe nichts Neues enthält.
 * *Verbessert:* Der Lage-Chat soll „Dazu gibt es in ESAS keinen Eintrag“ erst schreiben, wenn weder Einsatzstellen noch
   Meldungen oder Aufgaben zur Frage passen.
 * *Verbessert:* Die Zusammenfassung der Lage soll einen Trend oder Ausblick nur noch nennen, wenn die Daten ihn stützen.

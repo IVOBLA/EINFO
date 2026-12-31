@@ -10,6 +10,14 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 31.12.2026 – Vergleich der KI-Vorschläge mit Aufgaben
+
+- `suggestion_filter.js`, `isSimilarToTask`: Der Text wurde vor der Suche nach Namen kleingeschrieben, Orte wurden daher nie gefunden. Als Schlüsselwörter blieben fast nur Zahlen, auch die Ziffer aus „S3“. Eine gleiche Ziffer in einer offenen Aufgabe genügte zum Verwerfen.
+- Nachgestellt mit den 149 Vorschlägen aus T10-K2 und den themenfremden Aufgaben der Übungslage: bisher 12 (kleine Lage) und 52 (mittlere Lage) verworfen, jetzt 0.
+- `compareWithTask` ersetzt die Funktion. `duplicate` verlangt, dass Wörter, Namen, Zahlen und Einzelbuchstaben des Vorschlags in der Aufgabe stehen. `similar` setzt `similarTask` (Titel, Status), auch für erledigte Aufgaben.
+- Von 54 Vorschlagspaaren beider Modelle zur gleichen Lage und Rolle erkennt der Vergleich 36 als ähnlich, bei fremden Lagen 71 von 4.516. Rein sinngemäße Übereinstimmung erkennt er nicht. Ein Vergleich über das Embedding-Modell entfällt, weil er bei 8 GB VRAM das Analysemodell verdrängen kann.
+- Prompts und Vorlagen sind unverändert. Der KI-Modellbenchmark misst vor diesem Vergleich, Läufe bleiben vergleichbar.
+
 ## Ergänzung 30.12.2026 – KI-Vorlagen nach den Kontrollläufen
 
 - Config-Schema 52 (`config-052.sql`) ersetzt die Fassung von `config-051` in `situation_analysis_system.txt`, `situation_analysis_user.txt` und `situation_question_system.txt`. Angepasste Texte bleiben.

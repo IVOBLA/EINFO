@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 31.12.2026 – KI-Vorschläge nicht zu Unrecht verwerfen
+
+- **Vorgabe:** Rollenkürzel zählen beim Vergleich mit Aufgaben nicht als Zahl, Orte werden erkannt. Vorschläge, die einer erledigten Aufgabe ähneln, werden gekennzeichnet statt verworfen.
+- **Grund:** „S3“ galt als Zahl 3. Stand in einer offenen Aufgabe ebenfalls eine 3, verschwand der Vorschlag ohne Hinweis.
+- **Umsetzung:** Ausgeblendet wird nur, was gegenüber einer offenen Aufgabe derselben Rolle nichts Neues enthält. Ähnliches bleibt sichtbar und nennt die vorhandene Aufgabe. Aufgaben anderer Rollen werden wegen der Leserechte nicht verglichen.
+
 ## 28.12.2026 – Experimentelle Simulation entfernen
 
 - **Vorgabe:** Alle Dateien der experimentellen Simulation (ScenarioPack) sind zu entfernen.

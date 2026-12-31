@@ -129,6 +129,14 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
         <p className="text-xs mt-1 opacity-80">{suggestion.description}</p>
       )}
 
+      {suggestion.similarTask?.title && (
+        <p className="text-xs mt-1 px-2 py-1 rounded border border-gray-400 bg-white text-gray-800">
+          {suggestion.similarTask.status === "Erledigt"
+            ? <>Möglicherweise schon erledigt: „{suggestion.similarTask.title}“</>
+            : <>Ähnliche Aufgabe vorhanden: „{suggestion.similarTask.title}“ ({suggestion.similarTask.status})</>}
+        </p>
+      )}
+
       {suggestion.reasoning && (
         <p className="text-xs mt-1 italic text-gray-600">
           {suggestion.reasoning}
