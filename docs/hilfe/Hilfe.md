@@ -422,6 +422,8 @@ entsprechender Hinweis.
 | Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Die Katastrophenkategorie wird aus dem eigenen Katalog im Adminpanel gewählt (getrennt von Einsatzarten des Einsatzboards); die Ausgangslage bleibt ein eigener Text. Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
 | Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Aufgaben bleiben bearbeitbar. Einsatztagebuch, Geschäftsbuch und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
 
+**ESAS vorübergehend gesperrt:** Während eines KI-Benchmarks oder einer Rücksicherung ist keine Anmeldung möglich. Der Anmeldeschirm nennt den Grund und gibt die Anmeldung nach dem Ende von selbst frei. Die Seite muss dafür nicht neu geladen werden.
+
 **Board zurücksetzen** (nur Adminpanel) löscht alle Einsatzdaten des Boards endgültig. **🗑 Leeren** in der Spalte
 „Erledigt“ räumt dagegen nur die erledigten Karten vom Board.
 

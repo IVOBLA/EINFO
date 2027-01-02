@@ -106,7 +106,7 @@ import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import {operationalChildren} from "./utils/operationalChildren.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
-import { trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
+import { maintenanceStatus,trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { discardText } from "./utils/protocolDiscard.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import {createExclusiveMaintenanceRepository,assertNoPersistedMaintenance} from "./services/exclusiveMaintenanceRepository.mjs";
@@ -926,6 +926,10 @@ app.use((req,res,next)=>{
   return readOnlyExerciseSession(req,res,()=>User_requireAdmin(req,res,()=>exerciseRuntime.dispatchControl(req,res)));
 });
 
+// Für den Anmeldeschirm: ohne Anmeldung und ohne Datenbankzugriff, auch während der Sperre erreichbar.
+const currentMaintenance=()=>maintenanceStatus({active:restoreGate.active,benchmark:exerciseRuntime?.exclusive()===true});
+app.get("/api/maintenance",(_req,res)=>{res.set("Cache-Control","no-store");res.json(currentMaintenance());});
+
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Auch Auth-Aufrufe können Sitzungen verändern und müssen vor dem Freeze ablaufen.
 // Nur explizite Diagnosen, Restore-Steuerung und vorhandene Statusstreams bleiben ausgenommen.
@@ -943,9 +947,7 @@ app.use((req, res, next) => {
   if (readOnly) return next();
   const finish = restoreGate.begin();
   if (!finish) {
-    return res.status(503).json({ ok: false, error: exerciseRuntime?.exclusive()
-      ? "KI-Benchmark läuft. Anmeldung und Eingaben sind bis zum Ende des Laufs gesperrt."
-      : "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
+    return res.status(503).json({ ok: false, error: currentMaintenance().message });
   }
   trackRestoreResponse(res,finish);
   next();

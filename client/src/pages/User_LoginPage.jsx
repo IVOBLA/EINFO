@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import DemoLoginStats from "../components/DemoLoginStats.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
+import { useMaintenance } from "../utils/useMaintenance.js";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import { User_masterState } from "../utils/User_auth.js";
 import { loginEntry, WORKPLACE_MEDIA_QUERY } from "../utils/workplaceLogin.mjs";
@@ -16,6 +17,7 @@ export default function User_LoginPage(){
   const { login } = useUserAuth();
   const [u,setU]=useState(""), [p,setP]=useState(""), [e,setE]=useState("");
   const [loading, setLoading] = useState(false);
+  const maintenance = useMaintenance();
   const baseUrl = useMemo(() => resolveAppBaseUrl(), []);
   const [needsSetup, setNeedsSetup] = useState(false);
 
@@ -28,7 +30,7 @@ export default function User_LoginPage(){
   }, []);
 
   const onLogin = async () => {
-    if (loading) return;
+    if (loading || maintenance) return;
     setE("");
     setLoading(true);
     try{
@@ -65,6 +67,13 @@ export default function User_LoginPage(){
           <img src="/ESAS_logo.png" alt="Elektronisches Stabs- und Assistenzsystem" style={{ maxWidth: "180px", width: "100%" }} />
         </div>
         <h1 className="text-xl font-semibold mb-4">Anmeldung</h1>
+        {maintenance && (
+          <div role="alert" data-testid="maintenance" className="mb-4 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">ESAS ist vorübergehend gesperrt</p>
+            <p className="mt-1">{maintenance}</p>
+            <p className="mt-1">Diese Seite gibt die Anmeldung danach von selbst frei.</p>
+          </div>
+        )}
         {needsSetup && (
           <p className="text-sm text-blue-700 mb-4">
             Noch kein Administrator angelegt. <a className="underline font-medium" href={buildTargetUrl(baseUrl, "/user-firststart")}>Ersteinrichtung öffnen</a>.
@@ -72,7 +81,8 @@ export default function User_LoginPage(){
         )}
         <label className="block mb-2 text-sm">Benutzername</label>
         <input
-          className="w-full border rounded px-3 py-2 mb-3"
+          className="w-full border rounded px-3 py-2 mb-3 disabled:bg-gray-100"
+          disabled={Boolean(maintenance)}
           value={u}
           onChange={e=>setU(e.target.value)}
           autoFocus
@@ -80,7 +90,8 @@ export default function User_LoginPage(){
         />
         <label className="block mb-2 text-sm">Passwort</label>
         <input
-          className="w-full border rounded px-3 py-2 mb-3"
+          className="w-full border rounded px-3 py-2 mb-3 disabled:bg-gray-100"
+          disabled={Boolean(maintenance)}
           type="password"
           value={p}
           onChange={e=>setP(e.target.value)}
@@ -95,7 +106,7 @@ export default function User_LoginPage(){
         <div className="h-px bg-gray-200 my-4" />
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || Boolean(maintenance)}
           className="w-full rounded-xl py-2 border bg-gray-900 text-white transition hover:bg-gray-800 disabled:opacity-70 disabled:cursor-not-allowed"
         >
           {loading ? "Login …" : "Login"}

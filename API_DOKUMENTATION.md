@@ -2919,6 +2919,10 @@ das Feld `pegelScope` mit area, upstream, configured oder station; bei station i
 Bei älteren Regeln ohne Feld wird eine vorhandene Stations-ID als Einzelpegel interpretiert, sonst upstream.
 Die automatische Auswertung nutzt dieselbe räumliche Zuordnung; manuelle ETB-Übernahmen bleiben unabhängig.
 
+### Wartungssperre
+
+GET /api/maintenance (ohne Anmeldung, auch während der Sperre erreichbar): `{"active":false}` oder `{"active":true,"message":"KI-Benchmark läuft. …"}`. Der Anmeldeschirm fragt alle 15 Sekunden ab. Andere API-Aufrufe enden während der Sperre weiter mit 503. Seitenaufrufe liefern die Oberfläche ohne Anmeldung, auch wenn der Browser noch eine Sitzung hat.
+
 ### Stabsunabhängiger Demomodus
 
 GET /api/operational/status enthält zusätzlich `demoMode` (boolean).

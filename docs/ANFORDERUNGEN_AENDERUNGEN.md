@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 02.01.2027 – Meldung am Anmeldeschirm während einer Sperre
+
+- **Vorgabe:** Ist ESAS wegen eines KI-Benchmarks gesperrt, zeigt der Anmeldeschirm eine Meldung.
+- **Anlass:** Mit noch vorhandener Sitzung zeigte der Browser nur `{"error":"MAINTENANCE"}`.
+- **Umsetzung:** Der Anmeldeschirm nennt den Grund, sperrt die Eingabefelder und gibt sie nach dem Ende von selbst frei. Das gilt auch für Rücksicherungen.
+
 ## 02.01.2027 – Anmeldezahlen am Anmeldeschirm im Demomodus
 
 - **Vorgabe:** Im Demomodus zeigt der Anmeldeschirm ein Balkendiagramm, wie oft sich eine Stabsstelle bzw. ein Benutzer bereits angemeldet hat. Die Zahlen sind im Adminpanel rücksetzbar.

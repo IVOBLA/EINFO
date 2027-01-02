@@ -4,6 +4,13 @@ import {runRequestDataCache,invalidateRequestData} from "./requestDataCache.mjs"
 export function isRestoreDiagnostic(method,path){
   return method==="GET" && ["/api/user/admin/logs/download","/api/admin/backup/database/restore-target","/api/admin/backup/database/packages"].includes(path);
 }
+/** Hinweis für Anmeldeschirm und abgewiesene Aufrufe. Enthält bewusst keine Angaben zum Lauf oder zur Datenbank. */
+export function maintenanceStatus({active,benchmark}){
+  if(!active)return {active:false};
+  return {active:true,message:benchmark
+    ?"KI-Benchmark läuft. Anmeldung und Eingaben sind bis zum Ende des Laufs gesperrt."
+    :"Wartung: Eine Rücksicherung läuft oder ist noch nicht abgeschlossen. Anmeldung und Eingaben sind bis dahin gesperrt."};
+}
 // Gemeinsame Eintrittssperre für HTTP-Schreiber und explizit eingebundene Hintergrundjobs.
 // These endpoints only observe in-memory status/events, never initiate a write.
 // Match exact GET endpoints rather than arbitrary streams or all GET requests.

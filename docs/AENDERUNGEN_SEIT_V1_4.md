@@ -10,6 +10,12 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 02.01.2027 – Meldung während der Wartungssperre
+
+- `User_auth.mjs`: Während der Sperre liefern GET- und HEAD-Aufrufe außerhalb von `/api` die Seite ohne Anmeldung statt `{"error":"MAINTENANCE"}`. Sitzungen werden dabei weder gelesen noch verlängert, die API bleibt bei 503.
+- `GET /api/maintenance` nennt Zustand und Grund aus dem Arbeitsspeicher, ohne Datenbankzugriff. `useMaintenance.js` fragt ihn am Anmeldeschirm alle 15 Sekunden ab und lädt die Seite nach dem Ende einmal neu.
+- `09-journal-downloads.spec.mjs` prüft die Monatsüberschrift des Kalenders gezielt. Der Test schlug seit dem Jahreswechsel fehl.
+
 ## Ergänzung 02.01.2027 – Anmeldezahlen im Demomodus
 
 - Config-Schema 53 (`config-053.sql`): Spalte `login_count` in `public.users`. `createSession` prüft Konto und Revision und zählt in derselben `UPDATE`-Anweisung; die Revision bleibt gleich, bestehende Sitzungen bleiben gültig.
