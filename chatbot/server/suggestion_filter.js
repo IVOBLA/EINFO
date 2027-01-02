@@ -3,7 +3,7 @@ import { readCoreInputs } from "./einfo_io.js";
 // chatbot/server/suggestion_filter.js
 //
 // Filtert KI-Vorschläge um Duplikate zu vermeiden:
-// - Vorschläge, die bereits als Task existieren (manuell oder aus KI-Vorschlag)
+// - Vorschläge, die gegenüber einer offenen Aufgabe nichts Neues enthalten
 // - Vorschläge, die als "nicht hilfreich" bewertet wurden
 //
 // WICHTIG: Die Filterung erfolgt NACH der LLM-Generierung (Post-Processing),
@@ -71,73 +71,54 @@ function textSimilarity(text1, text2) {
   return intersection / union;
 }
 
+// Nur Füllwörter. „nicht“, „weitere“, „erneut“, „vor“ und „nach“ ändern den Auftrag und gehören daher nicht dazu.
+const STOPWORDS = new Set(("ab aber als am an auch auf aus bei beim da das dass dem den der des die dies diese dieser durch "
+  + "ein eine einem einen einer eines er es für hat haben ihr ihre im in ist kann mit muss nur ob oder per sein seine "
+  + "sich sie sind so soll sowie um und vom von werden wird wurde wurden zu zum zur "
+  + "aktuell aktuelle aktuellen aktueller lfd nr uhr").split(" "));
+// „S3 plant …“ nennt die Stelle, keine Zahl. Ohne diese Ausnahme gleicht „S3“ jeder Aufgabe mit einer 3.
+const ROLE_LABEL = /(?<![\p{L}\p{N}])(?:S[1-6]|LtStb(?:Stv)?)(?![\p{L}\p{N}])/giu;
+const stem = (word) => {
+  const short = word.replace(/(?:ungen|ung|en|er|es|em|e|n|s)$/, "");
+  return short.length >= 4 ? short : word;
+};
+
 /**
- * Prüft ob ein Vorschlag zu ähnlich zu einem existierenden Task ist
- * NEU: Niedrigerer Threshold (0.35) und zusätzliche Keyword-Prüfung
+ * Zerlegt einen Text für den Vergleich mit Aufgaben:
+ * words = bedeutungstragende Wörter, marks = Zahlen und Einzelbuchstaben („Zone A“).
  */
-function isSimilarToTask(suggestion, tasks, threshold = 0.35) {
-  const suggestionText = `${suggestion.title || ""} ${suggestion.description || ""}`.toLowerCase();
-  const suggestionKeywords = extractKeywords(suggestionText);
-
-  for (const task of tasks) {
-    const taskText = `${task.title || ""} ${task.desc || task.description || ""}`.toLowerCase();
-    const taskKeywords = extractKeywords(taskText);
-
-    // Jaccard-Ähnlichkeit
-    const similarity = textSimilarity(suggestionText, taskText);
-
-    // Zusätzlich: Keyword-Overlap (z.B. Adressen, Zahlen, spezifische Begriffe)
-    const keywordOverlap = suggestionKeywords.filter(k => taskKeywords.includes(k)).length;
-    const keywordScore = keywordOverlap / Math.max(suggestionKeywords.length, 1);
-
-    // Kombinierter Score
-    const combinedScore = similarity * 0.6 + keywordScore * 0.4;
-
-    if (combinedScore >= threshold || similarity >= threshold + 0.1) {
-      logDebug("Vorschlag ähnelt existierendem Task", {
-        suggestionTitle: suggestion.title,
-        taskTitle: task.title,
-        similarity: similarity.toFixed(2),
-        keywordOverlap,
-        combinedScore: combinedScore.toFixed(2)
-      });
-      return true;
-    }
+function comparableText(text) {
+  const words = new Set(), marks = new Set();
+  for (const token of String(text ?? "").replace(ROLE_LABEL, " ").match(/[\p{L}\p{N}]+/gu) ?? []) {
+    if (/\d/.test(token) || /^\p{Lu}$/u.test(token)) { marks.add(token.toLowerCase()); continue; }
+    const word = token.toLowerCase();
+    if (word.length < 2 || STOPWORDS.has(word)) continue;
+    words.add(stem(word));
   }
-
-  return false;
+  return { words, marks };
 }
 
+const containsAll = (part, whole) => [...part].every((entry) => whole.has(entry));
+// „Brückentragfähigkeit“ und „Tragfähigkeit der Brücke“ meinen dasselbe. Nur für den Hinweis, nie zum Ausblenden.
+const hasRelated = (word, words) => words.has(word)
+  || [...words].some((other) => Math.min(word.length, other.length) >= 6 && (word.includes(other) || other.includes(word)));
+const share = (part, whole) => part.size ? [...part].filter((word) => hasRelated(word, whole)).length / part.size : 0;
+
 /**
- * Extrahiert wichtige Keywords aus einem Text (Adressen, Zahlen, spezifische Begriffe)
+ * Vergleicht einen Vorschlag mit einer Aufgabe derselben Rolle.
+ * duplicate: Der Vorschlag enthält gegenüber der Aufgabe nichts Neues (kein anderer Ort, keine andere Zahl, keine weitere Maßnahme).
+ * similar:   Die Titel überschneiden sich deutlich. Ob es dieselbe Aufgabe ist, entscheidet der Mensch.
  */
-function extractKeywords(text) {
-  if (!text) return [];
-
-  // Extrahiere: Zahlen, Adressen (Straßennamen), spezifische Begriffe
-  const keywords = [];
-
-  // Zahlen (z.B. "12 Kräfte", "3 Fahrzeuge")
-  const numbers = text.match(/\d+/g) || [];
-  keywords.push(...numbers);
-
-  // Wörter mit Großbuchstaben (potenzielle Namen/Orte) - nur wenn > 3 Zeichen
-  const properNouns = text.match(/[A-ZÄÖÜ][a-zäöüß]{3,}/g) || [];
-  keywords.push(...properNouns.map(w => w.toLowerCase()));
-
-  // Wichtige Begriffe für Einsatzleitung
-  const importantTerms = [
-    "ablösung", "verpflegung", "pumpe", "sandsack", "evakuierung",
-    "lagemeldung", "presseinfo", "funkkanal", "materiallager",
-    "bereitschaft", "einsatzstelle", "transport", "koordination"
-  ];
-  for (const term of importantTerms) {
-    if (text.includes(term)) {
-      keywords.push(term);
-    }
-  }
-
-  return [...new Set(keywords)]; // Deduplizieren
+export function compareWithTask(suggestion, task) {
+  const title = comparableText(suggestion.title), text = comparableText(`${suggestion.title ?? ""} ${suggestion.description ?? ""}`);
+  const taskTitle = comparableText(task.title), taskText = comparableText(`${task.title ?? ""} ${task.desc ?? task.description ?? ""}`);
+  const duplicate = title.words.size > 0 && taskTitle.words.size > 0
+    && containsAll(text.words, taskText.words) && containsAll(text.marks, taskText.marks)
+    && containsAll(taskTitle.words, text.words) && containsAll(taskTitle.marks, text.marks);
+  const own = share(title.words, taskText.words), other = share(taskTitle.words, text.words);
+  const shared = [...text.words].filter((word) => hasRelated(word, taskText.words)).length;
+  const similar = duplicate || (shared >= 2 && (other === 1 || Math.min(own, other) >= 0.5));
+  return { duplicate, similar, score: own + other };
 }
 
 /**
@@ -166,23 +147,28 @@ function isSimilarToDismissed(suggestion, role, threshold = 0.6) {
   return false;
 }
 
+const isDone = (task) => (task.status || "").toLowerCase() === "erledigt";
+
 /**
- * Lädt existierende Tasks für eine Rolle
+ * Lädt die offenen Aufgaben einer Rolle, auf Wunsch auch die erledigten.
+ * Immer nur die eigenen: Ein Hinweis auf Aufgaben anderer Stellen würde deren Leserecht umgehen.
  */
-async function loadTasksForRole(role) {
+async function loadTasksForRole(role, { includeDone = false } = {}) {
   const normalizedRole = role.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
 
   const snapshot = await readCoreInputs();
-  return (snapshot.taskBoards[normalizedRole]?.items ?? []).filter((item) => ["neu", "in bearbeitung", "new", "in progress"].includes((item.status || "").toLowerCase()));
-
+  return (snapshot.taskBoards[normalizedRole]?.items ?? []).filter((item) => (includeDone && isDone(item))
+    || ["neu", "in bearbeitung", "new", "in progress"].includes((item.status || "").toLowerCase()));
 }
 
 /**
  * Filtert Vorschläge für eine Rolle
  * Entfernt:
- * - Vorschläge die zu ähnlich zu existierenden Tasks sind
+ * - Vorschläge, die gegenüber einer offenen Aufgabe nichts Neues enthalten
  * - Vorschläge die als "nicht hilfreich" bewertet wurden
  * - NEU: Vorschläge die bereits in Tasks konvertiert wurden (akzeptiert)
+ * Kennzeichnet mit similarTask {title, status}:
+ * - Vorschläge, die einer offenen oder erledigten Aufgabe ähneln. Sie bleiben sichtbar, weil neuer Bedarf dahinterstehen kann.
  *
  * @param {Array} suggestions - Die generierten Vorschläge
  * @param {string} role - Die Rolle (z.B. "S1", "LTSTB")
@@ -198,16 +184,17 @@ export async function filterSuggestionsForRole(suggestions, role) {
   }
 
   // Tasks für diese Rolle laden
-  const existingTasks = await loadTasksForRole(role);
+  const existingTasks = await loadTasksForRole(role, { includeDone: true });
 
   const filteredSuggestions = [];
   let filteredByTask = 0;
   let filteredByDismissed = 0;
   let filteredByAccepted = 0;
+  let marked = 0;
 
   for (const suggestion of suggestions) {
-    // Prüfe Ähnlichkeit zu existierenden Tasks
-    if (isSimilarToTask(suggestion, existingTasks)) {
+    const matches = existingTasks.map((task) => ({ task, ...compareWithTask(suggestion, task) })).filter((match) => match.similar);
+    if (matches.some((match) => match.duplicate && !isDone(match.task))) {
       filteredByTask++;
       continue;
     }
@@ -224,17 +211,22 @@ export async function filterSuggestionsForRole(suggestions, role) {
       continue;
     }
 
-    filteredSuggestions.push(suggestion);
+    // similarTask immer selbst setzen: Eine gleichnamige Angabe aus der Modellantwort zählt nicht.
+    const { similarTask: _fromModel, ...clean } = suggestion;
+    const best = matches.sort((a, b) => b.score - a.score)[0]?.task;
+    if (best) marked++;
+    filteredSuggestions.push(best ? { ...clean, similarTask: { title: best.title, status: best.status } } : clean);
   }
 
-  if (filteredByTask > 0 || filteredByDismissed > 0 || filteredByAccepted > 0) {
+  if (filteredByTask > 0 || filteredByDismissed > 0 || filteredByAccepted > 0 || marked > 0) {
     logInfo("Vorschläge gefiltert", {
       role,
       original: suggestions.length,
       filtered: filteredSuggestions.length,
       byExistingTask: filteredByTask,
       byDismissed: filteredByDismissed,
-      byAccepted: filteredByAccepted
+      byAccepted: filteredByAccepted,
+      markedSimilar: marked
     });
   }
 

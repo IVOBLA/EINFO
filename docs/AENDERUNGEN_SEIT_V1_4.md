@@ -10,6 +10,26 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 02.01.2027 – Anmeldezahlen im Demomodus
+
+- Config-Schema 53 (`config-053.sql`): Spalte `login_count` in `public.users`. `createSession` prüft Konto und Revision und zählt in derselben `UPDATE`-Anweisung; die Revision bleibt gleich, bestehende Sitzungen bleiben gültig.
+- `loginStatsRoutes.mjs`: `GET /api/demo/logins` ohne Anmeldung (Zahlen nur bei aktivem stabsunabhängigem Demomodus), `GET` und `DELETE /api/admin/login-stats` nur für Admin. `loginStats.mjs` bildet die Beschriftung ohne Benutzernamen.
+- `DemoLoginStats.jsx` am Anmeldeschirm fragt alle 30 Sekunden nach. Ein Fehler blendet das Diagramm aus, die Anmeldung bleibt davon unberührt. `LoginStatsAdmin.jsx` zeigt die Zahlen in den Import-Einstellungen und setzt sie zurück.
+
+## Ergänzung 31.12.2026 – Übung im Adminpanel
+
+- `ExerciseAdminPanel.jsx` (Bereich „KI & Chatbot“) steuert die Übung über die vorhandenen Weiterleitungen `/api/sim/start`, `/api/sim/pause` und `/api/sim/status`. Keine neue Route, keine Migration. `client/src/utils/exerciseStatus.mjs` übersetzt den Stand in Anzeige und erlaubte Schaltflächen.
+- Der Stand wird nur bei geöffnetem Bereich alle 10 Sekunden abgefragt.
+- `chatbot/server/index.js`: `closeAudit` schließt das Übungsprotokoll, wenn die Übung beendet wird oder ihre Dauer abläuft. Bisher rief die Chatbot-Seite dafür zusätzlich `/api/audit/end` auf. Nach Ablauf der Dauer blieb das Protokoll offen, und die nächste Übung schrieb hinein.
+
+## Ergänzung 31.12.2026 – Vergleich der KI-Vorschläge mit Aufgaben
+
+- `suggestion_filter.js`, `isSimilarToTask`: Der Text wurde vor der Suche nach Namen kleingeschrieben, Orte wurden daher nie gefunden. Als Schlüsselwörter blieben fast nur Zahlen, auch die Ziffer aus „S3“. Eine gleiche Ziffer in einer offenen Aufgabe genügte zum Verwerfen.
+- Nachgestellt mit den 149 Vorschlägen aus T10-K2 und den themenfremden Aufgaben der Übungslage: bisher 12 (kleine Lage) und 52 (mittlere Lage) verworfen, jetzt 0.
+- `compareWithTask` ersetzt die Funktion. `duplicate` verlangt, dass alle Wörter, Zahlen und Einzelbuchstaben aus Titel und Beschreibung des Vorschlags in der Aufgabe stehen. `similar` setzt `similarTask` (Titel, Status), auch für erledigte Aufgaben.
+- Von 54 Vorschlagspaaren beider Modelle zur gleichen Lage und Rolle erkennt der Vergleich 36 als ähnlich, bei fremden Lagen 73 von 4.516. Rein sinngemäße Übereinstimmung erkennt er nicht. Ein Vergleich über das Embedding-Modell entfällt, weil er bei 8 GB VRAM das Analysemodell verdrängen kann.
+- Prompts und Vorlagen sind unverändert. Der KI-Modellbenchmark misst vor diesem Vergleich, Läufe bleiben vergleichbar.
+
 ## Ergänzung 30.12.2026 – KI-Vorlagen nach den Kontrollläufen
 
 - Config-Schema 52 (`config-052.sql`) ersetzt die Fassung von `config-051` in `situation_analysis_system.txt`, `situation_analysis_user.txt` und `situation_question_system.txt`. Angepasste Texte bleiben.

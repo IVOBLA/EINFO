@@ -933,7 +933,6 @@
 
       try {
         await fetch("/api/sim/pause", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ end: true }) });
-        await fetch("/api/audit/end", { method: "POST" });
         resetChatConversation();
         simulationRunning = false;
         simulationPaused = false;

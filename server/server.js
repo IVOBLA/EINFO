@@ -34,7 +34,7 @@ import { userHasProtocolEditPermission, userHasAufgabenboardEditPermission, stab
 import {createAiActionRoutes} from "./routes/aiActionRoutes.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
-import {operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "./services/operationalDemo.mjs";
+import {demoModeActive,operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "./services/operationalDemo.mjs";
 import {configRoles} from "./services/configRoles.mjs";
 import {roleApps} from "./utils/roleApps.mjs";
 import {readAiMemoryContext} from "./services/aiMemoryContext.mjs";
@@ -116,7 +116,7 @@ import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapSch
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_simulationRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics, User_configureSessionSweepGate } from "./User_auth.mjs";
-import { User_getById, User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
+import { identityStore, User_getById, User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -1077,6 +1077,12 @@ import {createAiSettingsTransferRoutes} from "./routes/aiSettingsTransferRoutes.
 app.use("/api/admin/ai-settings",User_requireAuth,createAiSettingsTransferRoutes({
   requireAdmin:User_requireAdmin,isUnlocked:User_isUnlocked,
   onImported:({modules})=>modules.includes("aiAnalysis")?syncAiAnalysisLoop().catch(()=>{}):undefined,
+}));
+import {createLoginStatsRoutes} from "./routes/loginStatsRoutes.mjs";
+// Anmeldezahlen: Balkendiagramm am Anmeldeschirm im Demomodus, Rücksetzen durch den Admin.
+app.use("/api",createLoginStatsRoutes({
+  identity:identityStore,requireAdmin:User_requireAdmin,
+  readDemoMode:()=>operationalDomain.snapshot(async state=>demoModeActive(state)),
 }));
 import {createDemoVideoRoutes} from "./routes/demoVideoRoutes.mjs";
 // Schulungsvideos für die Videoauswahl beim Start im Demomodus (nur angemeldet).

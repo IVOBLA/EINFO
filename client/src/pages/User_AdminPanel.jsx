@@ -12,6 +12,8 @@ import { printPdf } from "../utils/pdfPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import {attachOperationalScope,operationalHeaders,newLifecycleRequestId} from "../utils/operationalScope.js";
 import { resetBoard, fetchBoard } from "../api.js";
+import LoginStatsAdmin from "../components/LoginStatsAdmin.jsx";
+import ExerciseAdminPanel from "../components/ExerciseAdminPanel.jsx";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import KnowledgeIndexAdminPanel from "../components/KnowledgeIndexAdminPanel.jsx";
@@ -57,7 +59,7 @@ const ADMIN_AREAS = [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"], ["scanner", "Meldezettel-Scan"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
-    ["ki-benchmark", "KI-Modellbenchmark"], ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["ai-geo-memory","Geografisches KI-Gedächtnis"], ["ai-feedback","Lernen aus Rückmeldungen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
+    ["ki-benchmark", "KI-Modellbenchmark"], ["chatbot", "Chatbot & Worker"], ["exercise", "Übung"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["ai-geo-memory","Geografisches KI-Gedächtnis"], ["ai-feedback","Lernen aus Rückmeldungen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"], ["ki-transfer","Export und Import"]] },
   { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"], ["workplaces","Arbeitsansichten"]] },
@@ -2103,6 +2105,7 @@ export default function User_AdminPanel() {
                     </button>
                     {demoBlockReason&&<p role="status" className="text-xs text-amber-800">{demoBlockReason}</p>}
                   </div>
+                  <LoginStatsAdmin locked={locked}/>
                 </div>
               </AdminSection>
               <AdminSection helpId="fetcher" id={sectionDomId("fetcher")} description="Hinterlegt die Anmeldung der externen Importquelle, damit der Fetcher Einsatzdaten mit den gespeicherten Zugangsdaten abrufen kann." title="Fetcher-Zugangsdaten (global)">
@@ -2981,6 +2984,9 @@ export default function User_AdminPanel() {
                     Chatbot-Server (Port 3100) und Simulations-Worker lassen sich getrennt starten/stoppen.
                   </div>
                 </div>
+              </AdminSection>
+              <AdminSection helpId="exercise" id={sectionDomId("exercise")} description="Startet Übungen mit Simulation, hält sie an und zeigt ihren Stand." title="Übung">
+                <ExerciseAdminPanel locked={locked} chatbotReady={!!chatbotStatus.chatbot?.ready} onChanged={() => refreshChatbotStatus().catch(() => {})} />
               </AdminSection>
               <AdminSection helpId="worker" id={sectionDomId("worker")} description="Legt das Abfrageintervall fest, mit dem der Worker nach neuen Aufträgen sucht." title="Worker-Intervall Einstellung">
                 <SaveSlot id="worker" label="Worker-Intervall" value={workerConfigDraft} setValue={setWorkerConfigDraft} baseKey={workerConfig} save={saveWorkerConfig} />

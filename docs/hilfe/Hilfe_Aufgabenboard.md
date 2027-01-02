@@ -228,7 +228,16 @@ Einsatzstellen und die wichtigsten Meldungen, bei den wichtigsten Einsatzstellen
 
 Vorschläge erscheinen nur, wenn die KI in den Einsatzdaten einen Anlass dafür findet. Eine leere Liste ist keine Entwarnung.
 Gemeldete Menschen in Not und Rettungswege soll die KI zuerst behandeln. Erledigte Maßnahmen und bestehende Aufgaben soll sie
-nicht noch einmal vorschlagen. Das gelingt nicht immer: Vor dem Anlegen einer Aufgabe prüfen, ob es sie schon gibt.
+nicht noch einmal vorschlagen. Das gelingt nicht immer. ESAS vergleicht die Vorschläge deshalb mit den Aufgaben der eigenen Rolle:
+
+| Vergleich | ESAS |
+|---|---|
+| Der Vorschlag enthält gegenüber einer offenen Aufgabe nichts Neues | blendet ihn aus |
+| Er ähnelt einer offenen Aufgabe | zeigt „Ähnliche Aufgabe vorhanden“ mit Titel und Status |
+| Er ähnelt einer erledigten Aufgabe | zeigt „Möglicherweise schon erledigt“ mit dem Titel |
+
+Der Vergleich beruht auf gleichen Wörtern. Anders formulierte Aufgaben und Aufgaben anderer Stellen erkennt er nicht. Vor dem
+Anlegen einer Aufgabe daher prüfen, ob es sie schon gibt. Trotz Hinweis kann der Vorschlag richtig sein, etwa wenn sich die Lage geändert hat.
 
 ### Rückmeldungen und Lernen
 

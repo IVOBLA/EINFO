@@ -9,6 +9,27 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 02.01.2027 – Anmeldezahlen am Anmeldeschirm im Demomodus
+
+- **Vorgabe:** Im Demomodus zeigt der Anmeldeschirm ein Balkendiagramm, wie oft sich eine Stabsstelle bzw. ein Benutzer bereits angemeldet hat. Die Zahlen sind im Adminpanel rücksetzbar.
+- **Festlegungen:**
+  1. Maßgeblich ist der stabsunabhängige Demomodus. Gezählt wird jede erfolgreiche Anmeldung, auch außerhalb des Demomodus.
+  2. Der Anmeldeschirm ist ohne Anmeldung sichtbar. Er nennt deshalb Stabsstelle und Anzeigename, nie den Benutzernamen.
+  3. Das Rücksetzen betrifft immer alle Zahlen und wird protokolliert.
+- **Hinweis:** Die Zählung beginnt mit dem Update. Frühere Anmeldungen sind nicht auswertbar, weil Sitzungen nach einem Tag gelöscht werden.
+
+## 31.12.2026 – Übung im Adminpanel starten
+
+- **Vorgabe:** Übungen mit Simulation sollen sich im Adminpanel starten lassen.
+- **Grund:** Die Bedienseite des Chatbots ist nur am Server selbst erreichbar (`127.0.0.1:3100`) und hat keine Anmeldung. Von anderen Rechnern war ein SSH-Tunnel nötig.
+- **Umsetzung:** Abschnitt „Übung“ mit Szenarioauswahl, Starten, Anhalten, Fortsetzen, Beenden und Stand der Übung. Er verwendet die vorhandenen, für Änderungen auf Administratoren beschränkten Routen `/api/sim/*`. Die Chatbot-Seite bleibt unverändert bedienbar, Port 3100 bleibt lokal.
+
+## 31.12.2026 – KI-Vorschläge nicht zu Unrecht verwerfen
+
+- **Vorgabe:** Rollenkürzel zählen beim Vergleich mit Aufgaben nicht als Zahl, Orte werden erkannt. Vorschläge, die einer erledigten Aufgabe ähneln, werden gekennzeichnet statt verworfen.
+- **Grund:** „S3“ galt als Zahl 3. Stand in einer offenen Aufgabe ebenfalls eine 3, verschwand der Vorschlag ohne Hinweis.
+- **Umsetzung:** Ausgeblendet wird nur, was gegenüber einer offenen Aufgabe derselben Rolle nichts Neues enthält. Ähnliches bleibt sichtbar und nennt die vorhandene Aufgabe. Aufgaben anderer Rollen werden wegen der Leserechte nicht verglichen.
+
 ## 28.12.2026 – Experimentelle Simulation entfernen
 
 - **Vorgabe:** Alle Dateien der experimentellen Simulation (ScenarioPack) sind zu entfernen.

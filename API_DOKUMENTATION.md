@@ -1576,7 +1576,7 @@ Stand der Übung unter `simulation`: `running`, `paused`, `waitingForRoles`, `el
 Szenario der laufenden Übung, sonst `null`.
 
 #### POST `/api/sim/pause`
-Hält die Übung an und stoppt den Worker. Mit `{"end":true}` endet sie endgültig.
+Hält die Übung an und stoppt den Worker. Mit `{"end":true}` endet sie endgültig, das Übungsprotokoll wird dabei gespeichert (wie auch nach Ablauf der Dauer). Fehler: 404 ohne laufende Übung.
 
 #### POST `/api/sim/step`
 Rückt die Übung um einen Schritt vor.
@@ -2923,6 +2923,10 @@ Die automatische Auswertung nutzt dieselbe räumliche Zuordnung; manuelle ETB-Ü
 
 GET /api/operational/status enthält zusätzlich `demoMode` (boolean).
 PUT /api/admin/demo-mode (nur Admin), JSON `{"enabled":true}` bzw. false; Header X-EINFO-Operational-Scope mit aktuell gültigen id und generation (beide null ohne Arbeitsbereich; generation null im Normalbetrieb). Antwort: echter Stabstatus plus demoMode und changed. Der Wechsel wird technisch auditiert; bei vorhandenem Arbeitsbereich zusätzlich im Core-Audit. Die operative Scope-ID bleibt unverändert. Bei deaktiviertem Modus gelten die bisherigen Stabsstatus-Sperren.
+
+GET /api/demo/logins (ohne Anmeldung, für den Anmeldeschirm): `{"demoMode":true,"logins":[{"label":"S3 Einsatz","count":7}]}`, absteigend nach Anzahl. Außerhalb des stabsunabhängigen Demomodus immer `{"demoMode":false,"logins":[]}`. `label` besteht aus Stabsstelle und Anzeigename, nie aus dem Benutzernamen; gleich beschriftete Konten sind zusammengezählt. 503, wenn die Datenbank nicht erreichbar ist.
+GET /api/admin/login-stats (nur Admin): `{"logins":[…]}` wie oben, unabhängig vom Demomodus.
+DELETE /api/admin/login-stats (nur Admin): setzt alle Anmeldezahlen auf null, Antwort `{"logins":[]}`. Wird als `identity.login-count.reset` in `system_audit` protokolliert.
 
 GET /api/demo-videos (angemeldet): `{"videos":[{id,group,groupLabel,title,video,subtitles}]}` – alle MP4 aus `docs/video-hilfe/videos` (Gruppe `einfuehrung`) und `docs/video-hilfe/videos/meldewege` (Gruppe `meldewege`); `subtitles` ist null, wenn keine gleichnamige VTT-Datei existiert. Ordner per Umgebungsvariable `EINFO_VIDEO_DIR` überschreibbar.
 GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei mit HTTP-Range-Unterstützung (206); nur Kleinbuchstaben, Ziffern und Bindestrich im Namen, sonst 404. Wird von der Videoauswahl beim Start im Demomodus verwendet.

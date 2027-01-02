@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 643 |
-| davon mit Hoverhelp | 643 (100 %) |
-| Hilfetexte (Controls) | 648 |
-| Panels mit ausführlicher Hilfe | 70 |
+| Bedienelemente im Adminpanel | 650 |
+| davon mit Hoverhelp | 650 (100 %) |
+| Hilfetexte (Controls) | 655 |
+| Panels mit ausführlicher Hilfe | 71 |
 
 ## Panels
 
@@ -22,7 +22,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `rights` | Rechte pro Rolle | 4 |
 | `session-policy` | Sitzungseinstellungen | 2 |
 | `users` | Benutzer | 10 |
-| `import` | Import-Einstellungen | 4 |
+| `import` | Import-Einstellungen | 5 |
 | `operational-policy` | Einsatzparameter | 6 |
 | `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
 | `checklists` | Checklisten | 19 |
@@ -46,6 +46,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `textinput` | Texteingabe (Wortvorschläge / Rechtschreibung) | 3 |
 | `thesaurus` | Textbausteine (Thesaurus) | 4 |
 | `chatbot` | Chatbot & Worker | 5 |
+| `exercise` | Übung | 6 |
 | `chatbot-behavior` | KI-Kontextparameter | 12 |
 | `worker` | Worker-Intervall | 1 |
 | `ai-geo-memory` | Geografisches KI-Gedächtnis | 14 |
@@ -560,6 +561,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | select | `llm.templateSelect` |
 | components/LLMModelManager.jsx | textarea | `llm.templateContent` |
 | components/LLMModelManager.jsx | button:button | `llm.reload` |
+| components/LoginStatsAdmin.jsx | button:button | `import.loginStatsReset` |
 | components/KnowledgeIndexAdminPanel.jsx | select | `knowledge.embeddingModel` |
 | components/KnowledgeIndexAdminPanel.jsx | button:button | `knowledge.ingest` |
 | components/KnowledgeIndexAdminPanel.jsx | button:button | `knowledge.refresh` |
@@ -649,6 +651,12 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.regionalReset` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.typeAdd` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.regionalSave` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.refresh` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.resume` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.pause` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.end` |
+| components/ExerciseAdminPanel.jsx | select | `exercise.scenario` |
+| components/ExerciseAdminPanel.jsx | button:button | `exercise.start` |
 | components/ScenarioTemplateAdminPanel.jsx | select | `scenario-templates.select` |
 | components/ScenarioTemplateAdminPanel.jsx | button:button | `scenario-templates.refresh` |
 | components/ScenarioTemplateAdminPanel.jsx | input:checkbox | `scenario-templates.remove` |

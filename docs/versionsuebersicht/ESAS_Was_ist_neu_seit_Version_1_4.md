@@ -433,6 +433,11 @@ praktischer Auswirkung.
   für Stabsstellen mit Bedarf machen. Selbst angepasste Vorlagen bleiben unverändert.
 * *Verbessert:* Die Lageanalyse soll gemeldete Menschen in Not und Rettungswege zuerst behandeln und bei Bahn, Trinkwasser
   und Strom die jeweils zuständige Stelle nennen.
+* *Neu:* Übungen lassen sich im Adminpanel unter „KI & Chatbot“, Abschnitt „Übung“, starten, anhalten, fortsetzen und
+  beenden. Dort stehen auch Übungszeit, Gefahren und die letzten Ereignisse.
+* *Behoben:* ESAS verwarf richtige KI-Vorschläge, wenn eine offene Aufgabe zufällig dieselbe Zahl enthielt.
+* *Neu:* Ähnelt ein KI-Vorschlag einer vorhandenen Aufgabe der eigenen Rolle, steht das dabei: „Ähnliche Aufgabe vorhanden“
+  oder „Möglicherweise schon erledigt“. Ausgeblendet wird er nur, wenn er gegenüber einer offenen Aufgabe nichts Neues enthält.
 * *Verbessert:* Der Lage-Chat soll „Dazu gibt es in ESAS keinen Eintrag“ erst schreiben, wenn weder Einsatzstellen noch
   Meldungen oder Aufgaben zur Frage passen.
 * *Verbessert:* Die Zusammenfassung der Lage soll einen Trend oder Ausblick nur noch nennen, wenn die Daten ihn stützen.
@@ -492,6 +497,8 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 ## Stabsunabhängiger Demomodus
 
 **Neu:** Im Adminpanel kann der Stabstatus für Vorführungen und Schulungen als Arbeitssperre ausgeschaltet werden. Geschäftsbuch, Meldestelle, Aufgaben und Einsatztagebuch einschließlich Vorschlägen sind dann unabhängig vom tatsächlichen Stabstatus verwendbar. Die Anzeige DEMOMODUS AKTIV kennzeichnet diesen Betrieb. Es wird kein eigener Datenbestand verwendet; alle Änderungen bleiben gespeichert. Nach dem Anmelden bietet ESAS im Demomodus die vorhandenen Schulungsvideos mit Vorschau zur Auswahl an; das Fenster kann ohne Video geschlossen werden.
+
+**Neu:** Im Demomodus zeigt der Anmeldeschirm als Balkendiagramm, wie oft sich jede Stabsstelle bereits angemeldet hat. Die Zahlen lassen sich im Adminpanel unter Import-Einstellungen zurücksetzen. Gezählt wird ab dem Update.
 
 
 ## Ergänzung 11.12.2026 – in Prüfung

@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,52);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,53);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -2442,6 +2442,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     await assert.rejects(identity.createSession(user,60000),{code:"AUTH_INVALID"});
     assert.equal(await identity.authenticate("TestUser","ci-password"),null);
     assert.equal((await identity.authenticate("TestUser","changed-ci-password")).id,user.id);
+    // Jede erfolgreiche Anmeldung zählt, abgewiesene (veraltete Revision) nicht.
+    assert.deepEqual((await identity.loginCounts()).map(r=>[r.username,r.count]),[["TestUser",1]]);
     const session2=await identity.createSession(edited,60000);
     const expired=await identity.createSession(edited,60000);
     const expiredDigest=createHash("sha256").update(expired.token).digest("hex");
@@ -2476,7 +2478,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     assert.equal(await identity.getById(user.id),null);
     const recreated=await identity.create({username:"TestUser",password:"new-password",roles:["MS"]},adminUser.id);
     assert.notEqual(recreated.id,user.id);
-    await identity.createSession(recreated,60000);
+    assert.deepEqual(await identity.loginCounts(),[]);
+    await Promise.all(Array.from({length:5},()=>identity.createSession(recreated,60000)));
+    assert.deepEqual((await identity.loginCounts()).map(r=>r.count),[5]);
+    await identity.resetLoginCounts(adminUser.id);
+    assert.deepEqual(await identity.loginCounts(),[]);
     await identity.revokeAll();
     assert.deepEqual(await identity.onlineRoles(60000),[]);
     await withIdentityOwner(async c=>{
