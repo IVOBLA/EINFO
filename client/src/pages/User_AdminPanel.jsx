@@ -12,6 +12,7 @@ import { printPdf } from "../utils/pdfPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import {attachOperationalScope,operationalHeaders,newLifecycleRequestId} from "../utils/operationalScope.js";
 import { resetBoard, fetchBoard } from "../api.js";
+import LoginStatsAdmin from "../components/LoginStatsAdmin.jsx";
 import ExerciseAdminPanel from "../components/ExerciseAdminPanel.jsx";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
@@ -2104,6 +2105,7 @@ export default function User_AdminPanel() {
                     </button>
                     {demoBlockReason&&<p role="status" className="text-xs text-amber-800">{demoBlockReason}</p>}
                   </div>
+                  <LoginStatsAdmin locked={locked}/>
                 </div>
               </AdminSection>
               <AdminSection helpId="fetcher" id={sectionDomId("fetcher")} description="Hinterlegt die Anmeldung der externen Importquelle, damit der Fetcher Einsatzdaten mit den gespeicherten Zugangsdaten abrufen kann." title="Fetcher-Zugangsdaten (global)">

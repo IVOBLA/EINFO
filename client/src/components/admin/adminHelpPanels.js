@@ -131,10 +131,10 @@ const P = {
     voraussetzungen: "Fetcher-Zugangsdaten gesetzt (außer Demomodus). " + ADMIN_ONLY,
     einrichtung: "1. Fetcher-Zugangsdaten eintragen. 2. Auto-Import aktivieren. 3. Intervall wählen. " + SAVE_FLOW,
     auswirkungen: "Neue Einsätze erscheinen automatisch im Einsatzboard und als Ebene in der Lagekarte.",
-    betrieb: "Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch im Normalbetrieb keine Einträge ins ETB oder Geschäftsbuch. Im stabsunabhängigen Demomodus sind die Arbeitsfunktionen unabhängig vom tatsächlichen Stabstatus verfügbar.",
+    betrieb: "Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch im Normalbetrieb keine Einträge ins ETB oder Geschäftsbuch. Im stabsunabhängigen Demomodus sind die Arbeitsfunktionen unabhängig vom tatsächlichen Stabstatus verfügbar. ESAS zählt jede Anmeldung; solange dieser Demomodus aktiv ist, zeigt der Anmeldeschirm die Anmeldungen je Stabsstelle als Balkendiagramm.",
     empfehlungen: "Intervall 30–60 Sekunden; Demomodus nur für Schulung und Tests.",
     fehler: "Keine neuen Einsätze: Fetcher-Zugangsdaten, Fetcher-Status (Einsatzparameter → Auto-Stopp) und Logs prüfen.",
-    sicherheit: "Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden. Demomodus verändert vorhandene Einsatzdaten dauerhaft; die Aktivierung wird protokolliert.",
+    sicherheit: "Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden. Demomodus verändert vorhandene Einsatzdaten dauerhaft; die Aktivierung wird protokolliert. Das Balkendiagramm am Anmeldeschirm ist ohne Anmeldung sichtbar: Es zeigt Stabsstelle und Anzeigename, nie den Benutzernamen für die Anmeldung.",
   },
   "operational-policy": {
     title: "Einsatzparameter",

@@ -176,7 +176,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       assert.ok(points>10);
     });
     await t.test("ESAS-Update von Config 45 auf den neuen Stand mit und ohne Modul",async()=>{
-      assert.equal(DATABASE_SCHEMA_VERSIONS.config,52);
+      assert.equal(DATABASE_SCHEMA_VERSIONS.config,53);
       const migrations=migrationsForRole("config");
       for(const withModule of [false,true]){
         // Migrations accept only the real name; the provisioned database waits.

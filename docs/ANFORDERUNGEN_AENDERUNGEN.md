@@ -9,6 +9,15 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 02.01.2027 – Anmeldezahlen am Anmeldeschirm im Demomodus
+
+- **Vorgabe:** Im Demomodus zeigt der Anmeldeschirm ein Balkendiagramm, wie oft sich eine Stabsstelle bzw. ein Benutzer bereits angemeldet hat. Die Zahlen sind im Adminpanel rücksetzbar.
+- **Festlegungen:**
+  1. Maßgeblich ist der stabsunabhängige Demomodus. Gezählt wird jede erfolgreiche Anmeldung, auch außerhalb des Demomodus.
+  2. Der Anmeldeschirm ist ohne Anmeldung sichtbar. Er nennt deshalb Stabsstelle und Anzeigename, nie den Benutzernamen.
+  3. Das Rücksetzen betrifft immer alle Zahlen und wird protokolliert.
+- **Hinweis:** Die Zählung beginnt mit dem Update. Frühere Anmeldungen sind nicht auswertbar, weil Sitzungen nach einem Tag gelöscht werden.
+
 ## 31.12.2026 – Übung im Adminpanel starten
 
 - **Vorgabe:** Übungen mit Simulation sollen sich im Adminpanel starten lassen.

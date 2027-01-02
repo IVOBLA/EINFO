@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 649 |
-| davon mit Hoverhelp | 649 (100 %) |
-| Hilfetexte (Controls) | 654 |
+| Bedienelemente im Adminpanel | 650 |
+| davon mit Hoverhelp | 650 (100 %) |
+| Hilfetexte (Controls) | 655 |
 | Panels mit ausführlicher Hilfe | 71 |
 
 ## Panels
@@ -22,7 +22,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `rights` | Rechte pro Rolle | 4 |
 | `session-policy` | Sitzungseinstellungen | 2 |
 | `users` | Benutzer | 10 |
-| `import` | Import-Einstellungen | 4 |
+| `import` | Import-Einstellungen | 5 |
 | `operational-policy` | Einsatzparameter | 6 |
 | `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
 | `checklists` | Checklisten | 19 |
@@ -561,6 +561,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | select | `llm.templateSelect` |
 | components/LLMModelManager.jsx | textarea | `llm.templateContent` |
 | components/LLMModelManager.jsx | button:button | `llm.reload` |
+| components/LoginStatsAdmin.jsx | button:button | `import.loginStatsReset` |
 | components/KnowledgeIndexAdminPanel.jsx | select | `knowledge.embeddingModel` |
 | components/KnowledgeIndexAdminPanel.jsx | button:button | `knowledge.ingest` |
 | components/KnowledgeIndexAdminPanel.jsx | button:button | `knowledge.refresh` |

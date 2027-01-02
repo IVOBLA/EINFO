@@ -10,6 +10,12 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 02.01.2027 – Anmeldezahlen im Demomodus
+
+- Config-Schema 53 (`config-053.sql`): Spalte `login_count` in `public.users`. `createSession` prüft Konto und Revision und zählt in derselben `UPDATE`-Anweisung; die Revision bleibt gleich, bestehende Sitzungen bleiben gültig.
+- `loginStatsRoutes.mjs`: `GET /api/demo/logins` ohne Anmeldung (Zahlen nur bei aktivem stabsunabhängigem Demomodus), `GET` und `DELETE /api/admin/login-stats` nur für Admin. `loginStats.mjs` bildet die Beschriftung ohne Benutzernamen.
+- `DemoLoginStats.jsx` am Anmeldeschirm fragt alle 30 Sekunden nach. Ein Fehler blendet das Diagramm aus, die Anmeldung bleibt davon unberührt. `LoginStatsAdmin.jsx` zeigt die Zahlen in den Import-Einstellungen und setzt sie zurück.
+
 ## Ergänzung 31.12.2026 – Übung im Adminpanel
 
 - `ExerciseAdminPanel.jsx` (Bereich „KI & Chatbot“) steuert die Übung über die vorhandenen Weiterleitungen `/api/sim/start`, `/api/sim/pause` und `/api/sim/status`. Keine neue Route, keine Migration. `client/src/utils/exerciseStatus.mjs` übersetzt den Stand in Anzeige und erlaubte Schaltflächen.

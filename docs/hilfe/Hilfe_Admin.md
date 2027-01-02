@@ -292,13 +292,13 @@ Abschnitte: Import-Einstellungen, Einsatzparameter, Stammdaten, Fetcher-Zugangsd
 
 **Auswirkungen:** Neue Einsätze erscheinen automatisch im Einsatzboard und als Ebene in der Lagekarte.
 
-**Betriebsabhängigkeiten:** Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch im Normalbetrieb keine Einträge ins ETB oder Geschäftsbuch. Im stabsunabhängigen Demomodus sind die Arbeitsfunktionen unabhängig vom tatsächlichen Stabstatus verfügbar.
+**Betriebsabhängigkeiten:** Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch im Normalbetrieb keine Einträge ins ETB oder Geschäftsbuch. Im stabsunabhängigen Demomodus sind die Arbeitsfunktionen unabhängig vom tatsächlichen Stabstatus verfügbar. ESAS zählt jede Anmeldung; solange dieser Demomodus aktiv ist, zeigt der Anmeldeschirm die Anmeldungen je Stabsstelle als Balkendiagramm.
 
 **Empfehlungen:** Intervall 30–60 Sekunden; Demomodus nur für Schulung und Tests.
 
 **Fehlerbehebung:** Keine neuen Einsätze: Fetcher-Zugangsdaten, Fetcher-Status (Einsatzparameter → Auto-Stopp) und Logs prüfen.
 
-**Sicherheit:** Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden. Demomodus verändert vorhandene Einsatzdaten dauerhaft; die Aktivierung wird protokolliert.
+**Sicherheit:** Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden. Demomodus verändert vorhandene Einsatzdaten dauerhaft; die Aktivierung wird protokolliert. Das Balkendiagramm am Anmeldeschirm ist ohne Anmeldung sichtbar: Es zeigt Stabsstelle und Anzeigename, nie den Benutzernamen für die Anmeldung.
 
 Bedienelemente:
 
@@ -307,6 +307,7 @@ Bedienelemente:
 | Auto-Import aktivieren | Liest die vom Fetcher abgeholten Einsatzdaten automatisch in festen Abständen ein und legt neue Einsätze im Einsatzboard an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Fetcher-Zugangsdaten müssen gesetzt sein (außer im Demomodus); Im Betrieb: Der Import läuft unabhängig vom Stab – auch im Normalbetrieb und nach Stabsende |
 | Import-Intervall | Abstand zwischen zwei automatischen Importläufen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 5–3600 Sekunden; Abhängig von: Auto-Import aktiv |
 | Stabsunabhängiger Demomodus | Aktiviert oder deaktiviert den stabsunabhängigen Arbeitsmodus sofort. ETB, Vorschläge, Meldestelle und Aufgaben sind unabhängig vom Stabstatus bearbeitbar; Rechte und tatsächlicher Stabstatus bleiben unverändert. | Standard: Deaktiviert; Abhängig von: Nur Admin; Deaktiviert, wenn Master-Lock aktiv oder Änderung läuft; **Achtung:** Nutzt den bestehenden Datenbestand. Änderungen bleiben auch nach Deaktivierung erhalten; nur für bewusste Vorführungen und Schulungen |
+| Anmeldezahlen zurücksetzen | Setzt die Zahl der Anmeldungen aller Stabsstellen und Benutzer nach Rückfrage auf null. Die Zahlen erscheinen bei aktivem stabsunabhängigem Demomodus als Balkendiagramm am Anmeldeschirm. | Abhängig von: Nur Admin; Deaktiviert, wenn Master-Lock aktiv, Vorgang läuft oder noch keine Anmeldung gezählt; **Achtung:** Die bisherigen Zahlen lassen sich nicht wiederherstellen. Benutzer, Rechte und laufende Anmeldungen bleiben unverändert |
 | Demomodus | Importiert vorhandene Daten, ohne den Fetcher zu starten (für Schulung und Tests ohne Zugang zur Einsatzquelle). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### Einsatzparameter

@@ -221,13 +221,24 @@ export function createConfigIdentityStore({read,transaction}){
     const token=randomBytes(24).toString("hex");
     const session=await transaction(async c=>{
       const timeout=ttl(ttlMs??(await policy(c," FOR SHARE")).idleMinutes*60000);
-      const result=(await c.query("SELECT revision FROM public.users WHERE id=$1 AND enabled FOR SHARE",[user.id])).rows[0];
-      if(!result||Number(result.revision)!==user.revision)throw failure("AUTH_INVALID",401);
+      // Prüfen und Zählen in einer Anweisung: Ein vorheriges FOR SHARE könnte bei zwei gleichzeitigen Anmeldungen blockieren.
+      const result=await c.query("UPDATE public.users SET login_count=login_count+1 WHERE id=$1 AND enabled AND revision=$2",[user.id,user.revision]);
+      if(!result.rowCount)throw failure("AUTH_INVALID",401);
       return (await c.query(`INSERT INTO public.user_sessions(token_digest,user_id,auth_revision,expires_at)
         VALUES($1,$2,$3,clock_timestamp()+$4*interval '1 millisecond') RETURNING created_at,last_seen_at,expires_at`,
         [digest(token),user.id,user.revision,timeout])).rows[0];
     });
     return {token,session,user};
+  }
+  async function loginCounts(){
+    return read(async c=>(await c.query(`SELECT ${userColumns},u.login_count FROM public.users u WHERE u.enabled AND u.login_count>0`)).rows
+      .map(row=>({username:row.username,displayName:row.display_name,roles:row.roles,count:Number(row.login_count)})));
+  }
+  async function resetLoginCounts(actor){
+    return transaction(async c=>{
+      await c.query("UPDATE public.users SET login_count=0 WHERE login_count>0");
+      await audit(c,actorId(actor),"identity.login-count.reset",null);
+    });
   }
   async function touchSession(token,ttlMs){
     if(!safeToken(token))return null;
@@ -293,5 +304,5 @@ export function createConfigIdentityStore({read,transaction}){
   async function revokeAll(){
     return transaction(async c=>(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL RETURNING token_digest,user_id")).rows);
   }
-  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,touchSession,readSession,getSessionPolicy,saveSessionPolicy,diagnosticSessions,pruneExpiredSessions,revokeSession,onlineRoles,revokeAll});
+  return Object.freeze({hasMaster,isUnlocked,lock,setupMaster,unlock,recoverEmpty,list,getByName,getById,authenticate,create,update,remove,setFetcher,getFetcher,createSession,loginCounts,resetLoginCounts,touchSession,readSession,getSessionPolicy,saveSessionPolicy,diagnosticSessions,pruneExpiredSessions,revokeSession,onlineRoles,revokeAll});
 }

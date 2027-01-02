@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import DemoLoginStats from "../components/DemoLoginStats.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import { User_masterState } from "../utils/User_auth.js";
@@ -53,7 +54,7 @@ export default function User_LoginPage(){
   const isLocked = String(e||"").toUpperCase().includes("MASTER_LOCKED");
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+    <div className="min-h-screen flex flex-wrap items-center content-center justify-center gap-6 p-4 bg-gray-50">
       <CornerHelpLogout
         helpHref="/Hilfe.pdf"
         onAdd={() => { window.location.href = "/"; }}
@@ -115,6 +116,7 @@ export default function User_LoginPage(){
           })()}
         </div>
       </form>
+      <DemoLoginStats/>
     </div>
   );
 }
