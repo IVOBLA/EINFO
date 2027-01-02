@@ -1,4 +1,5 @@
 import {useEffect,useState} from "react";
+import {buildApiUrl} from "./http.js";
 
 const CHECK_MS=15000;
 /**
@@ -12,7 +13,7 @@ export function useMaintenance(){
     const check=async()=>{
       let state;
       // Nicht erreichbar (z. B. Neustart): letzten bekannten Stand behalten.
-      try{const response=await fetch("/api/maintenance",{cache:"no-store"});state=response.ok?await response.json():null;}catch{return;}
+      try{const response=await fetch(buildApiUrl("/api/maintenance"),{cache:"no-store"});state=response.ok?await response.json():null;}catch{return;}
       if(stopped||typeof state?.active!=="boolean")return;
       if(locked&&!state.active){window.location.reload();return;}
       locked=state.active;

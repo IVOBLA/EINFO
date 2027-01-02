@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import LoginStatsChart from "./LoginStatsChart.jsx";
+import {buildApiUrl} from "../utils/http.js";
 
 const REFRESH_MS=30000;
 /** Nur am Anmeldeschirm im Demomodus. Ein Fehler blendet das Diagramm aus und behindert die Anmeldung nicht. */
@@ -9,7 +10,7 @@ export default function DemoLoginStats(){
     let stopped=false;
     const load=async()=>{
       try{
-        const response=await fetch("/api/demo/logins",{cache:"no-store"});
+        const response=await fetch(buildApiUrl("/api/demo/logins"),{cache:"no-store"});
         const next=response.ok?await response.json():null;
         if(!stopped)setData(next);
       }catch{if(!stopped)setData(null);}
