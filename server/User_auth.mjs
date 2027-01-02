@@ -156,6 +156,8 @@ export function User_authMiddleware(options = {}){
     const maintenance=!!options.maintenance?.();
     if(maintenance && !options.diagnosticPath?.(req)) {
       if(!res)throw Error("MAINTENANCE");
+      // Seite selbst ausliefern, aber ohne Anmeldung (wie ohne Cookie): Der Anmeldeschirm zeigt dann den Grund der Sperre.
+      if((req.method==="GET"||req.method==="HEAD")&&!/^\/api(\/|$)/i.test(req.path))return next();
       return res.status(503).json({error:"MAINTENANCE"});
     }
     try{

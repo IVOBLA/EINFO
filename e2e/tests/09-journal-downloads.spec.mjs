@@ -223,7 +223,7 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(eventTime).toHaveAttribute("placeholder","TT.MM.JJJJ HH:MM");
     await eventTime.fill("03.12.2026 13:05");
     await eventTime.click();
-    await expect(modal.getByText("Dezember 2026",{exact:true})).toBeVisible();
+    await expect(modal.locator(".react-datepicker__current-month")).toHaveText("Dezember 2026");
     await expect(modal.getByText("Uhrzeit",{exact:true})).toBeVisible();
     await expect(modal.getByText("13:05",{exact:true})).toBeAttached();
     await form.getByLabel("Information",{exact:true}).fill("Neue Entscheidung");
